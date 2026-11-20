@@ -4,8 +4,9 @@ Options -Indexes
 DirectoryIndex index.php
 
 # Archivos que nunca se entregan por el navegador:
-# ocultos (.env con las contraseñas, .htaccess, .user.ini, .git...), copias y bases sueltas.
-<FilesMatch "(^\.|^config\.php$|^config\.ejemplo\.php$|^LEEME\.txt$|\.(sqlite|sqlite3|db|sql|log|bak|old|orig|swp|tmp|lock|zip|ini)$)">
+# ocultos (.env con las contraseñas, .htaccess, .user.ini, .git...), copias, bases sueltas
+# y volcados .sql (por ejemplo vitrina-usuarios.sql si alguien lo sube por error).
+<FilesMatch "(^\.|^config\.php$|^config\.ejemplo\.php$|^esquema\.php$|^LEEME\.txt$|\.(sqlite|sqlite3|db|sql|log|bak|old|orig|swp|tmp|lock|zip|ini)$)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

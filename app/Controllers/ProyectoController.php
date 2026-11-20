@@ -5,10 +5,12 @@ use Vitrina\Core\Controlador;
 use Vitrina\Core\Respuesta;
 use Vitrina\Models\Actividad;
 use Vitrina\Models\Archivo;
+use Vitrina\Models\Cliente;
 use Vitrina\Models\Meta;
 use Vitrina\Models\Proyecto;
 use Vitrina\Models\Usuario;
 use Vitrina\Models\Version;
+use Vitrina\Services\Avisos;
 
 final class ProyectoController extends Controlador
 {
@@ -36,6 +38,10 @@ final class ProyectoController extends Controlador
         $h = $this->campo('horasEstimadas');
         $horas = $h !== null && is_numeric($h) && $h > 0 ? round((float) $h, 2) : null;
         $id = nuevoId('p');
+        $cliId = null;
+        if (!empty($this->campo('clienteId')) && is_string($this->campo('clienteId'))) {
+            $cliId = (new Cliente($this->db))->existe($this->campo('clienteId'));
+        }
         (new Proyecto($this->db))->crear([
             'id' => $id,
             'nombre' => $nombre,
@@ -47,6 +53,7 @@ final class ProyectoController extends Controlador
             'horas_estimadas' => $horas,
             'creado_por' => $u['id'],
             'creado' => ahora(),
+            'cliente_id' => $cliId,
         ]);
         (new Actividad($this->db))->registrar($id, $u['id'], 'creado');
         (new Meta($this->db))->marcarCambio();
@@ -110,6 +117,19 @@ final class ProyectoController extends Controlador
             $set[] = 'pagina_inicio = ?';
             $vals[] = is_string($c['paginaInicio']) && $c['paginaInicio'] !== '' ? texto($c['paginaInicio'], 500) : null;
         }
+        $cidFinal = $p['cliente_id'];
+        if (array_key_exists('clienteId', $c)) {
+            $cid = null;
+            if (is_string($c['clienteId']) && $c['clienteId'] !== '') {
+                $cid = (new Cliente($this->db))->existe($c['clienteId']);
+            }
+            if ($cid !== $p['cliente_id']) {
+                $set[] = 'cliente_id = ?';
+                $vals[] = $cid;
+                $logs[] = ['cliente', ['a' => $cid === null ? '' : $cid]];
+            }
+            $cidFinal = $cid;
+        }
         if (!$set) {
             Respuesta::json(['ok' => true]);
         }
@@ -120,8 +140,18 @@ final class ProyectoController extends Controlador
         foreach ($logs as $l) {
             $actividad->registrar($p['id'], $u['id'], $l[0], $l[1]);
         }
+        /* Al pasar a «En revisión», se avisa al cliente por correo con un enlace a su portal. */
+        $correo = null;
+        if (array_key_exists('estado', $c) && $c['estado'] === 'revision' && $p['estado'] !== 'revision' && $cidFinal) {
+            $cliR = (new Cliente($this->db))->buscar($cidFinal);
+            $ver = (new Version($this->db))->buscar((string) $p['version_id']);
+            $vn = $ver ? (int) $ver['n'] : 0;
+            if ($cliR) {
+                $correo = (new Avisos($this->db))->cliente($cliR, 'r_' . $p['id'], 30, $p['nombre'] . ' está listo para revisar', "Hola {nombre},\n\nYa puedes revisar " . $p['nombre'] . ($vn ? ' (versión v' . $vn . ')' : '') . ".\n\nAhí puedes dejarnos comentarios o aprobar la versión.", 'Revisar el proyecto');
+            }
+        }
         (new Meta($this->db))->marcarCambio();
-        Respuesta::json(['ok' => true]);
+        Respuesta::json(['ok' => true, 'correo' => $correo]);
     }
 
     public function borrar()

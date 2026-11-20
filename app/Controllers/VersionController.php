@@ -13,19 +13,54 @@ use Vitrina\Models\Version;
 
 final class VersionController extends Controlador
 {
+    /* La ve el equipo o el cliente desde su portal (solo versiones de sus proyectos). */
     public function ver()
     {
-        $this->auth->requerirUsuario();
+        $lectorPortal = $this->lectorPortal();
         $versiones = new Version($this->db);
         $id = $this->peticion->query('id') !== null ? (string) $this->peticion->query('id') : '';
         $v = $versiones->buscar($id);
         if (!$v) {
             Respuesta::error('No se encontró esa versión.', 404);
         }
+        if ($lectorPortal && !(new Proyecto($this->db))->versionDelCliente($v['proyecto_id'], $lectorPortal['id'])) {
+            Respuesta::error('No se encontró esa versión.', 404);
+        }
         $archivos = $versiones->archivos($id);
         $pag = json_decode((string) $v['paginas'], true);
         $omit = json_decode((string) $v['omitidos'], true);
         Respuesta::json(['id' => $v['id'], 'proyectoId' => $v['proyecto_id'], 'n' => (int) $v['n'], 'entrada' => $v['entrada'], 'paginas' => is_array($pag) ? $pag : [], 'nombreZip' => $v['nombre_zip'], 'subidoPor' => $v['subido_por'], 'fecha' => (int) $v['fecha'], 'bytes' => (int) $v['bytes'], 'omitidos' => is_array($omit) ? $omit : [], 'archivos' => $archivos]);
+    }
+
+    /* Vuelve a una versión anterior: queda como actual y las demás se conservan. */
+    public function restaurar()
+    {
+        $u = $this->auth->requerirUsuario();
+        $p = $this->proyectoOFallar($this->campo('proyectoId', ''));
+        $ver = (new Version($this->db))->buscarDeProyecto((string) $this->campo('versionId', ''), $p['id']);
+        if (!$ver) {
+            Respuesta::error('Esa versión ya no existe.', 404);
+        }
+        if ($ver['id'] !== $p['version_id']) {
+            (new Proyecto($this->db))->ponerVersion($p['id'], $ver['id'], ahora());
+            (new Actividad($this->db))->registrar($p['id'], $u['id'], 'restaurar', ['n' => (int) $ver['n']]);
+            (new Meta($this->db))->marcarCambio();
+        }
+        Respuesta::json(['ok' => true, 'version' => ['id' => $ver['id'], 'n' => (int) $ver['n']]]);
+    }
+
+    /* Deja constancia en la actividad de que alguien descargó una versión como .zip. */
+    public function registrarDescarga()
+    {
+        $u = $this->auth->requerirUsuario();
+        $p = $this->proyectoOFallar($this->campo('proyectoId', ''));
+        $ver = (new Version($this->db))->buscarDeProyecto((string) $this->campo('versionId', ''), $p['id']);
+        if (!$ver) {
+            Respuesta::error('Esa versión ya no existe.', 404);
+        }
+        (new Actividad($this->db))->registrar($p['id'], $u['id'], 'descarga', ['n' => (int) $ver['n']]);
+        (new Meta($this->db))->marcarCambio();
+        Respuesta::json(['ok' => true]);
     }
 
     public function crear()

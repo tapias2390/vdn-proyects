@@ -14,7 +14,30 @@ if ($dsn === '') {
 $usuario = Env::get('DB_USERNAME', '');
 $clave = Env::get('DB_PASSWORD', '');
 
+/* Correo desde el .env (opcional). Si MAIL_MODE está vacío, se configura en el panel. */
+$correo = null;
+if (in_array(Env::get('MAIL_MODE', ''), ['smtp', 'mail', 'apagado'], true)) {
+    $correo = [
+        'modo' => Env::get('MAIL_MODE'),
+        'host' => Env::get('MAIL_HOST', ''),
+        'puerto' => (int) Env::get('MAIL_PORT', 465),
+        'seguridad' => Env::get('MAIL_ENCRYPTION', 'ssl'),
+        'usuario' => Env::get('MAIL_USERNAME', ''),
+        'clave' => Env::get('MAIL_PASSWORD', ''),
+        'remitente' => Env::get('MAIL_FROM_ADDRESS', ''),
+        'nombre' => Env::get('MAIL_FROM_NAME', 'VDN Value'),
+        'verificar' => Env::get('MAIL_VERIFY_PEER', '1') !== '0',
+    ];
+}
+
 return [
+    'app' => [
+        // Dirección pública del panel (con / al final). Los enlaces de los correos la usan.
+        'url' => Env::get('APP_URL', ''),
+        // Clave para cifrar datos guardados (contraseña del correo). No la cambies después de configurar el correo.
+        'key' => Env::get('APP_KEY', ''),
+    ],
+    'correo' => $correo,
     'db' => [
         'dsn' => $dsn,
         'usuario' => $usuario === '' ? null : $usuario,

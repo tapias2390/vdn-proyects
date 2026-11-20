@@ -12,7 +12,7 @@ final class Sesion extends Modelo
 
     public function buscarPorToken($tokenHash)
     {
-        $st = $this->db->prepare('SELECT s.usuario, s.sello AS sello_sesion, s.expira, u.nombre, u.es_admin, u.sello FROM vt_sesiones s JOIN vt_usuarios u ON u.id = s.usuario WHERE s.token = ?');
+        $st = $this->db->prepare('SELECT s.usuario, s.sello AS sello_sesion, s.expira, u.nombre, u.es_admin, u.sello, u.correo FROM vt_sesiones s JOIN vt_usuarios u ON u.id = s.usuario WHERE s.token = ?');
         $st->execute([$tokenHash]);
         return $st->fetch();
     }

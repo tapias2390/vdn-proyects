@@ -27,6 +27,7 @@ require __DIR__ . '/app/bootstrap.php';
 use Vitrina\Core\BaseDatos;
 use Vitrina\Core\Config;
 use Vitrina\Core\Enrutador;
+use Vitrina\Core\Migracion;
 use Vitrina\Core\Peticion;
 use Vitrina\Core\Respuesta;
 
@@ -45,4 +46,6 @@ if (!vt_mismo_origen()) {
 }
 
 $db = BaseDatos::conectar();
+/* Instalación anterior sin las tablas del CRM o del portal: se crean sin tocar los datos. */
+Migracion::asegurar($db);
 (new Enrutador(require VT_APP . '/rutas.php'))->despachar($db, new Peticion());

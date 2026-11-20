@@ -42,4 +42,38 @@ return [
     'borrarTiempo' => vt_ruta('TiempoController', 'borrar', true),
     'iniciarCrono' => vt_ruta('TiempoController', 'iniciarCrono', true),
     'detenerCrono' => vt_ruta('TiempoController', 'detenerCrono', true),
+
+    // Versiones: volver a una anterior y registrar descargas
+    'restaurarVersion' => vt_ruta('VersionController', 'restaurar', true),
+    'registrarDescarga' => vt_ruta('VersionController', 'registrarDescarga', true),
+
+    // CRM: clientes, historial, seguimientos, oportunidades y plantillas
+    'crmGuardar' => vt_ruta('CrmController', 'guardar', true),
+    'crmBorrar' => vt_ruta('CrmController', 'borrar', true),
+    'crmCliente' => vt_ruta('CrmController', 'cliente', false),
+
+    // Mensajes con el cliente (lado del equipo)
+    'mensajes' => vt_ruta('MensajeController', 'listar', false),
+    'enviarMensaje' => vt_ruta('MensajeController', 'enviar', true),
+    'marcarLeidos' => vt_ruta('MensajeController', 'marcarLeidos', true),
+
+    // Portal del cliente (lado del equipo)
+    'portalCrearEnlace' => vt_ruta('PortalEquipoController', 'crearEnlace', true),
+    'portalRevocar' => vt_ruta('PortalEquipoController', 'revocar', true),
+    'portalInvitar' => vt_ruta('PortalEquipoController', 'invitar', true),
+    'enviarCorreo' => vt_ruta('PortalEquipoController', 'enviarCorreo', true),
+
+    // Correo de los avisos
+    'correoAjustes' => vt_ruta('CorreoController', 'ajustes', false),
+    'correoGuardar' => vt_ruta('CorreoController', 'guardar', true),
+    'correoProbar' => vt_ruta('CorreoController', 'probar', true),
+    'miCorreo' => vt_ruta('CorreoController', 'miCorreo', true),
+
+    // Portal del cliente (lado del cliente)
+    'portalEntrar' => vt_ruta('PortalController', 'entrar', true),
+    'portalDatos' => vt_ruta('PortalController', 'datos', false),
+    'portalMensajes' => vt_ruta('PortalController', 'mensajes', false),
+    'portalEnviar' => vt_ruta('PortalController', 'enviar', true),
+    'portalLeidos' => vt_ruta('PortalController', 'leidos', true),
+    'portalSalir' => vt_ruta('PortalController', 'salir', true),
 ];

@@ -8,13 +8,14 @@ use Vitrina\Models\Meta;
 use Vitrina\Models\Sesion;
 use Vitrina\Models\Usuario;
 use Vitrina\Services\Limitador;
+use Vitrina\Services\Portal;
 
 /* Entrar, salir y contraseñas. */
 final class SesionController extends Controlador
 {
     public function estado()
     {
-        Respuesta::json(['usuario' => $this->auth->usuarioActual(), 'maxArchivoMb' => (int) Config::get('max_archivo_mb', 100), 'ahora' => ahora()]);
+        Respuesta::json(['usuario' => $this->auth->usuarioActual(), 'portal' => (new Portal($this->db))->resumen(), 'maxArchivoMb' => (int) Config::get('max_archivo_mb', 100), 'ahora' => ahora()]);
     }
 
     public function entrar()

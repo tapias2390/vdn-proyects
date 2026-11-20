@@ -85,7 +85,7 @@ final class Auth
         if (!$r || (int) $r['expira'] < ahora() || !hash_equals((string) $r['sello'], (string) $r['sello_sesion'])) {
             return null;
         }
-        self::$cache = ['id' => $r['usuario'], 'nombre' => $r['nombre'], 'esAdmin' => (int) $r['es_admin'] === 1];
+        self::$cache = ['id' => $r['usuario'], 'nombre' => $r['nombre'], 'esAdmin' => (int) $r['es_admin'] === 1, 'correo' => (string) $r['correo']];
         return self::$cache;
     }
 

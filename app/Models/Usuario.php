@@ -55,6 +55,36 @@ final class Usuario extends Modelo
         $this->db->prepare('UPDATE vt_usuarios SET clave_hash = ?, sello = ?, actualizado = ?, fallos = 0, bloqueado_hasta = 0 WHERE id = ?')->execute([$hash, $sello, ahora(), $id]);
     }
 
+    public function correoDe($id)
+    {
+        $st = $this->db->prepare('SELECT correo FROM vt_usuarios WHERE id = ?');
+        $st->execute([$id]);
+        return (string) $st->fetchColumn();
+    }
+
+    public function ponerCorreo($id, $correo)
+    {
+        $this->db->prepare('UPDATE vt_usuarios SET correo = ? WHERE id = ?')->execute([$correo, $id]);
+    }
+
+    public function correosAdmins()
+    {
+        return $this->db->query('SELECT correo FROM vt_usuarios WHERE es_admin = 1')->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /* Nombre visible de un miembro ("El equipo" si no existe). */
+    public function nombre($id)
+    {
+        static $n = null;
+        if ($n === null) {
+            $n = [];
+            foreach ($this->db->query('SELECT id, nombre FROM vt_usuarios')->fetchAll() as $u) {
+                $n[$u['id']] = $u['nombre'];
+            }
+        }
+        return isset($n[$id]) ? $n[$id] : 'El equipo';
+    }
+
     public function listar()
     {
         return array_map(function ($r) {

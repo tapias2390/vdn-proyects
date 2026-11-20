@@ -21,6 +21,21 @@ final class Version extends Modelo
         return $st->fetch();
     }
 
+    public function buscarDeProyecto($id, $proyectoId)
+    {
+        $st = $this->db->prepare('SELECT id, n FROM vt_versiones WHERE id = ? AND proyecto_id = ?');
+        $st->execute([$id, $proyectoId]);
+        return $st->fetch();
+    }
+
+    /* ¿Ese archivo (sha) pertenece a algún proyecto del cliente? */
+    public function archivoDelCliente($sha, $clienteId)
+    {
+        $st = $this->db->prepare('SELECT COUNT(*) FROM vt_version_archivos a JOIN vt_versiones v ON v.id = a.version_id JOIN vt_proyectos p ON p.id = v.proyecto_id WHERE a.sha = ? AND p.cliente_id = ?');
+        $st->execute([$sha, $clienteId]);
+        return (int) $st->fetchColumn() > 0;
+    }
+
     public function archivos($versionId)
     {
         $st = $this->db->prepare('SELECT ruta, sha, mime, tamano FROM vt_version_archivos WHERE version_id = ? ORDER BY ruta');

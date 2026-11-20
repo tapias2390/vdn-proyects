@@ -5,16 +5,21 @@ use Vitrina\Core\Config;
 use Vitrina\Core\Controlador;
 use Vitrina\Core\Respuesta;
 use Vitrina\Models\Archivo;
+use Vitrina\Models\Version;
 
 /* Entrega y recepción de los archivos de los proyectos. */
 final class ArchivoController extends Controlador
 {
+    /* Lo descarga el equipo o el cliente desde su portal (solo archivos de sus proyectos). */
     public function descargar()
     {
-        $this->auth->requerirUsuario();
+        $lectorPortal = $this->lectorPortal();
         $sha = $this->peticion->query('sha') !== null ? (string) $this->peticion->query('sha') : '';
         if (!esSha($sha)) {
             Respuesta::error('Archivo no válido.');
+        }
+        if ($lectorPortal && !(new Version($this->db))->archivoDelCliente($sha, $lectorPortal['id'])) {
+            Respuesta::error('No se encontró el archivo.', 404);
         }
         $ruta = Archivo::ruta($sha);
         if (!is_file($ruta)) {

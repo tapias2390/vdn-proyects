@@ -4,6 +4,13 @@ namespace Vitrina\Controllers;
 use Vitrina\Core\Controlador;
 use Vitrina\Core\Respuesta;
 use Vitrina\Models\Actividad;
+use Vitrina\Models\Cliente;
+use Vitrina\Models\Interaccion;
+use Vitrina\Models\Mensaje;
+use Vitrina\Models\Oportunidad;
+use Vitrina\Models\Plantilla;
+use Vitrina\Models\Recordatorio;
+use Vitrina\Services\Correo;
 use Vitrina\Models\Cronometro;
 use Vitrina\Models\Meta;
 use Vitrina\Models\Nota;
@@ -23,7 +30,7 @@ final class DatosController extends Controlador
         if ($pedida !== null && (string) $pedida === (string) $v) {
             Respuesta::json(['sinCambios' => true, 'v' => $v, 'ahora' => ahora(), 'yo' => $u]);
         }
-        Respuesta::json([
+        Respuesta::json(array_merge([
             'v' => $v,
             'ahora' => ahora(),
             'yo' => $u,
@@ -34,6 +41,20 @@ final class DatosController extends Controlador
             'cronometros' => (object) (new Cronometro($this->db))->activos(),
             'usuarios' => (new Usuario($this->db))->listar(),
             'espacio' => (new Version($this->db))->espacioUsado(),
-        ]);
+        ], $this->crm()));
+    }
+
+    /* Datos del CRM que el panel necesita en cada carga. */
+    private function crm()
+    {
+        return [
+            'clientes' => (new Cliente($this->db))->listar(),
+            'interacciones' => (new Interaccion($this->db))->recientes(400),
+            'recordatorios' => (new Recordatorio($this->db))->vigentes(),
+            'oportunidades' => (new Oportunidad($this->db))->listar(),
+            'plantillas' => (new Plantilla($this->db))->listar(),
+            'noLeidos' => (object) (new Mensaje($this->db))->noLeidosEquipo(),
+            'correo' => ['activo' => (new Correo($this->db))->estaActivo()],
+        ];
     }
 }

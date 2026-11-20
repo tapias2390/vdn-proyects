@@ -3,6 +3,9 @@ VITRINA DE PROYECTOS · VDN VALUE
 
 Panel para subir proyectos HTML en .zip, verlos en vivo, dejar notas
 y llevar el estado, las horas y el encargado de cada proyecto.
+Incluye un CRM: clientes, seguimientos, embudo de ventas, mensajes por
+WhatsApp y correo con plantillas, un portal para cada cliente y avisos
+automáticos por correo.
 Funciona con PHP y MySQL en el hosting de mi.com.co (cPanel).
 
 
@@ -10,11 +13,12 @@ REQUISITOS
 ----------
 - PHP 7.3 o superior (mejor 8.1 o más nuevo) con la extensión pdo_mysql.
 - Una base de datos MySQL o MariaDB.
-- Recomendado: certificado SSL (HTTPS).
+- Para guardar la contraseña del correo: la extensión openssl de PHP (viene activa casi siempre).
+- Certificado SSL (HTTPS). El .htaccess lo obliga y el portal de los clientes lo necesita.
 
 
-INSTALACIÓN (unos 10 minutos)
------------------------------
+INSTALACIÓN NUEVA (unos 10 minutos)
+-----------------------------------
 1. Entra al cPanel de tu hosting en mi.com.co.
 
 2. Abre "Bases de datos MySQL" (o el "Asistente de bases de datos MySQL").
@@ -24,36 +28,42 @@ INSTALACIÓN (unos 10 minutos)
    - Anota los nombres completos. cPanel les pone el prefijo de tu cuenta,
      por ejemplo: micuenta_vitrina
 
-3. Abre el "Administrador de archivos" y entra a public_html.
+3. Abre el "Administrador de archivos" y sube la carpeta del panel a public_html
+   (por ejemplo public_html/proyectos). No subas un .env de tu computador.
 
-4. Sube vitrina-vdnvalue.zip. Clic derecho sobre el archivo → "Extract" (Extraer).
-   Se crea la carpeta public_html/vitrina. Después puedes borrar el .zip.
-
-5. En el navegador abre:  https://tudominio.com/vitrina/instalar.php
+4. En el navegador abre:  https://tudominio.com/proyectos/instalar.php
    - Escribe el servidor (localhost), la base de datos, el usuario y la contraseña de MySQL.
-   - Revisa las contraseñas del equipo. Puedes cambiarlas ahí.
-   - Pulsa "Instalar".
+   - Revisa las contraseñas del equipo y quiénes son administradores.
+   - Pulsa "Instalar". Se crean las tablas y el archivo .env.
 
-6. Copia los accesos que aparecen. No se vuelven a mostrar.
+5. Copia los accesos que aparecen. No se vuelven a mostrar.
 
-7. Borra el archivo instalar.php desde el Administrador de archivos.
+6. Borra el archivo instalar.php desde el Administrador de archivos.
 
-8. Entra al panel:  https://tudominio.com/vitrina/  (abre index.php)
+7. Entra al panel:  https://tudominio.com/proyectos/  (abre index.php)
 
-Nota: los archivos que empiezan con punto (.htaccess, .user.ini) están ocultos
+Otra forma (sin instalador): crea el .env a mano copiando .env.example y pon los datos
+de MySQL. Después abre instalar.php: usa ese .env sin cambiarlo y te pide la contraseña
+de MySQL para confirmar que eres el dueño. O importa en phpMyAdmin un .sql con las tablas
+y los usuarios; en ese caso no hace falta instalar.php (bórralo).
+
+Nota: los archivos que empiezan con punto (.htaccess, .user.ini, .env) están ocultos
 en el Administrador de archivos. Para verlos: Configuración → Mostrar archivos ocultos.
 
 
 ACTUALIZAR (si ya tenías el panel instalado)
 --------------------------------------------
-1. En el Administrador de archivos, entra a public_html/vitrina.
-2. Borra el index.html viejo si existe. Sube los archivos nuevos (index.php, api.php, instalar.php si lo necesitas, .htaccess
-   y las carpetas app/, assets/ y config/) y reemplaza los anteriores.
+Esta versión trae el CRM, el portal del cliente, los correos y el historial de versiones.
+1. En el Administrador de archivos, entra a la carpeta del panel.
+2. Borra el index.html viejo si existe. Sube index.php, api.php, .htaccess y las carpetas
+   app/, assets/ y config/, y reemplaza los anteriores. (esquema.php ya no va en la raíz:
+   ahora está en app/Install/.)
 3. No borres .env (o config.php si tu instalación es antigua) ni la carpeta datos/.
    Ahí están la conexión y los archivos. Un config.php antiguo sigue funcionando;
    si quieres pasarlo a .env, copia .env.example como .env, pon los mismos datos
    y borra config.php.
-4. Recarga el panel en el navegador.
+4. Recomendado: agrega al .env las líneas APP_URL y APP_KEY (mira .env.example).
+5. Abre el panel. La primera vez crea solo las tablas nuevas, sin tocar lo que había.
 Proyectos, notas, horas y contraseñas se conservan.
 
 
@@ -61,16 +71,92 @@ USUARIOS
 --------
 david, oscar, nicolas, yhonatan, alejandro.
 David y Nicolas quedan como administradores (se puede cambiar al instalar).
-Los administradores restablecen contraseñas y eliminan proyectos.
+Los administradores restablecen contraseñas, eliminan proyectos y clientes,
+y configuran el correo del panel.
 Cada persona cambia su contraseña desde su nombre, arriba a la derecha.
+
+
+PROYECTOS Y VERSIONES
+---------------------
+- Cada .zip que subes es una versión: v1, v2, v3…
+- "Nueva versión" (arriba, en el proyecto) sube otra versión y anota qué cambió.
+- Pestaña Historial: todas las versiones. Desde ahí puedes:
+  · Ver una versión anterior.
+  · Descargarla como .zip (también con el botón de descarga de la vista previa).
+  · Volver a ella: queda como la versión actual y las demás se conservan.
+- Las descargas y los cambios de versión quedan en la actividad del proyecto.
+
+
+CRM: CLIENTES Y VENTAS
+----------------------
+- Clientes: datos de contacto, país (Colombia +57 o España +34), sector,
+  de dónde llegó (Instagram, TikTok, anuncios…) y a cuál de las 3 empresas VDN pertenece.
+- Historial de cada cliente: llamadas, reuniones, WhatsApp, correos y notas.
+- Seguimientos con fecha: el panel avisa los de hoy y los vencidos.
+- Ventas: embudo por etapas. Arrastra cada oportunidad de una etapa a otra.
+  Al ganarla, el prospecto pasa a ser cliente.
+- Escribir al cliente: WhatsApp o correo con plantillas ({nombre}, {empresa},
+  {proyecto}, {enlace}, {yo}, {equipo}). Lo enviado queda en su historial.
+- Vincula proyectos a un cliente desde la ficha o en Detalles del proyecto.
+
+
+PORTAL DEL CLIENTE
+------------------
+Cada cliente ve sus proyectos en vivo, comenta y aprueba cada versión.
+No necesita usuario ni contraseña: entra con un enlace privado.
+1. Abre la ficha del cliente → pestaña Portal → "Crear enlace".
+2. Cópialo o envíalo por WhatsApp. Se muestra una sola vez.
+3. El cliente ve solo sus proyectos. Puede:
+   · Aprobar la versión actual.
+   · Pedir cambios (con el detalle).
+   · Escribir al equipo.
+4. El equipo ve los mensajes en la ficha (pestaña Mensajes) y en el proyecto
+   (pestaña Cliente). Los mensajes nuevos aparecen como aviso en "Clientes".
+5. "Revocar" o "Revocar todos" cierra el acceso al momento.
+Seguridad: en la base solo se guarda una huella (hash) del enlace. Sin el enlace
+nadie entra. El cliente no puede ver datos del equipo ni proyectos de otros clientes.
+Quien pruebe muchos enlaces falsos desde la misma conexión queda bloqueado 15 minutos.
+
+
+CORREOS AUTOMÁTICOS (opcional)
+------------------------------
+Con el correo activo, el panel avisa solo:
+- Al cliente: cuando su proyecto pasa a "En revisión" y cuando el equipo le escribe.
+  Cada aviso trae un enlace nuevo a su portal. No manda más de un aviso cada pocos minutos.
+- Al equipo: cuando un cliente escribe, aprueba o pide cambios.
+  Le llega al encargado del proyecto; si no tiene encargado, a los administradores.
+También permite "Invitar por correo" desde el portal y "Enviar desde el panel" al escribir.
+
+Cómo activarlo:
+1. En cPanel → "Cuentas de correo electrónico", crea una cuenta.
+   Por ejemplo: avisos@tudominio.com
+2. En el panel, un administrador abre su nombre (arriba a la derecha) → "Correo del panel".
+3. Elige "Con una cuenta de correo (SMTP)" y escribe:
+   - Servidor: mail.tudominio.com
+   - Puerto: 465 · Seguridad: SSL
+   - Usuario: avisos@tudominio.com y su contraseña
+   - Correo que envía: avisos@tudominio.com
+4. Pulsa "Enviar prueba" y luego "Guardar".
+5. Cada persona pone su correo en su nombre → "Mi correo para avisos".
+La contraseña del correo se guarda cifrada en la base de datos (con la clave APP_KEY del .env).
+También puedes configurarlo en el .env con las líneas MAIL_... (mira .env.example);
+en ese caso el panel usa esos datos y no deja cambiarlos desde el navegador.
+Si el puerto 465 no funciona, prueba 587 con STARTTLS, o la opción mail() de PHP.
+Cada cliente tiene la casilla "Avisarle por correo" en su pestaña Portal.
 
 
 DÓNDE SE GUARDA TODO
 --------------------
-- Proyectos, notas, horas, estados y accesos: tablas vt_ de la base MySQL.
-- Archivos de los .zip: carpeta datos/archivos. Está protegida: solo se ven entrando al panel.
+- Proyectos, notas, horas, estados, clientes, ventas, mensajes y accesos:
+  tablas vt_ de la base MySQL.
+- Archivos de los .zip: carpeta datos/archivos. Está protegida: solo se ven entrando al panel
+  o desde el portal del cliente dueño del proyecto.
 - Datos de conexión y de seguridad: archivo .env. No lo compartas.
   El servidor no lo entrega por el navegador (lo bloquea .htaccess).
+  · APP_URL: dirección pública del panel. Los enlaces de los correos la usan siempre,
+    así nadie puede hacer que apunten a otro sitio.
+  · APP_KEY: clave para cifrar la contraseña del correo. Si la cambias, vuelve a escribir
+    la contraseña en "Correo del panel".
 - Cada archivo del .zip puede pesar hasta 50 MB. Se cambia en .env (UPLOAD_MAX_MB).
 - También en .env: cookie y días de la sesión, intentos de acceso y minutos de bloqueo.
 - Si dos versiones tienen archivos iguales, se guardan una sola vez.
@@ -80,17 +166,23 @@ COPIA DE SEGURIDAD
 ------------------
 - Base de datos: phpMyAdmin → elige la base → Exportar → Rápido → SQL.
 - Archivos: comprime la carpeta datos/ en el Administrador de archivos y descárgala.
+- Guarda también una copia del .env en un lugar seguro (no dentro de public_html).
 
 
 PROBLEMAS COMUNES
 -----------------
-- "No se pudo conectar con MySQL": revisa el nombre completo (con prefijo) de la base
-  y del usuario, y que el usuario tenga todos los privilegios sobre esa base.
+- "No se pudo conectar con MySQL": el mensaje dice la causa (usuario o contraseña,
+  permisos, base inexistente o servidor). Revisa el nombre completo (con prefijo) de la base
+  y del usuario en el .env, y que el usuario tenga todos los privilegios sobre esa base.
+- "No se pudieron crear las tablas nuevas": el usuario de MySQL necesita todos los privilegios
+  (incluye CREATE y ALTER). Revísalo en cPanel → Bases de datos MySQL.
 - Error 500 al abrir el panel: borra la línea "Options -Indexes" del archivo .htaccess.
 - Error 403 al subir un .zip o al guardar una nota: es el firewall del hosting (ModSecurity).
-  Pide a soporte de mi.com.co que lo ajuste para la carpeta vitrina,
+  Pide a soporte de mi.com.co que lo ajuste para la carpeta del panel,
   o desactívalo para tu dominio en cPanel → ModSecurity.
 - "PHP no puede escribir en datos": dale permisos 755 a la carpeta datos y a sus subcarpetas.
+- El correo de prueba no llega: revisa la carpeta de spam, el usuario y la contraseña,
+  y prueba el puerto 587 con STARTTLS. El error exacto aparece en "Correo del panel".
 - HTTPS: el .htaccess obliga HTTPS (menos en localhost). Activa el certificado SSL
   gratuito en cPanel; sin certificado el panel no abrirá.
 - El instalador solo acepta una base de datos en localhost. Si tu MySQL está en otro
@@ -102,7 +194,7 @@ PROBLEMAS COMUNES
 
 ARCHIVOS
 --------
-index.php            El panel (vista). Su diseño y su código están en assets/.
+index.php            El panel (equipo y portal del cliente). Su diseño y su código están en assets/.
 assets/css/app.css   Estilos del panel.
 assets/js/app.js     Código del panel en el navegador.
 api.php              Punto de entrada del servidor. Pasa cada acción a su controlador.
@@ -113,12 +205,17 @@ config/app.php       Lee el .env y define los valores por defecto. (protegida)
 app/                 El servidor, separado en MVC. (protegida)
   bootstrap.php        Arranque: rutas y carga automática de clases.
   rutas.php            Lista de acciones: api.php?accion=... -> Controlador.
-  Core/                Núcleo: .env, configuración, base de datos, petición, respuesta.
-  Models/              Una clase por tabla vt_* (Proyecto, Version, Nota, Tiempo...).
-  Controllers/         Una clase por área (Sesion, Datos, Proyecto, Version, Archivo,
-                       Nota, Tiempo).
-  Services/Auth.php    Inicio de sesión y permisos.
-  Install/             Funciones del instalador.
+  Core/                Núcleo: .env, configuración, base de datos, petición, respuesta,
+                       rutas y actualización automática de tablas (Migracion).
+  Models/              Una clase por tabla vt_* (Proyecto, Version, Nota, Tiempo, Cliente,
+                       Interaccion, Recordatorio, Oportunidad, Plantilla, Mensaje,
+                       PortalEnlace, PortalSesion, Ajuste...).
+  Controllers/         Una clase por área: Sesion, Datos, Proyecto, Version, Archivo, Nota,
+                       Tiempo, Crm, Mensaje, PortalEquipo (enlaces e invitaciones),
+                       Portal (lado del cliente) y Correo.
+  Services/            Auth (sesión del equipo), Portal (sesión del cliente), Correo (SMTP
+                       o mail()), Avisos (correos automáticos), Cifrado y Limitador.
+  Install/             Funciones del instalador y esquema.php (las tablas).
   Views/instalar.php   Página del instalador.
 .htaccess            Reglas de seguridad para Apache o LiteSpeed.
 .user.ini            Ajustes de PHP para los envíos.

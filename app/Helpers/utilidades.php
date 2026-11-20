@@ -74,3 +74,39 @@ function jsonTexto($v)
 {
     return json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
+
+/* ---------------------------------------------------------------- CRM, portal y correo */
+function correoValido($c)
+{
+    return is_string($c) && strlen($c) <= 160 && filter_var($c, FILTER_VALIDATE_EMAIL) !== false && strpbrk($c, "\r\n<>\"',;") === false;
+}
+function fmtValor($v, $moneda)
+{
+    return number_format((float) $v, 0, ',', '.') . ' ' . $moneda;
+}
+function tokenAleatorio()
+{
+    return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+}
+function primerNombre($cli)
+{
+    $t = trim((string) $cli['contacto']);
+    return $t !== '' ? preg_split('/\s+/', $t)[0] : $cli['nombre'];
+}
+/*
+ * Dirección pública del panel para los enlaces de los correos.
+ * Usa APP_URL del .env; si no está, el Host de la petición (validado).
+ * Con APP_URL nadie puede forzar enlaces a otro dominio cambiando la cabecera Host.
+ */
+function urlPanel()
+{
+    $fija = (string) \Vitrina\Core\Config::get('app.url', '');
+    if ($fija !== '' && preg_match('~^https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[^\s?#]*)?$~', $fija)) {
+        return rtrim($fija, '/') . '/';
+    }
+    $host = isset($_SERVER['HTTP_HOST']) ? (string) $_SERVER['HTTP_HOST'] : '';
+    if (!preg_match('/^[A-Za-z0-9.\-]+(:\d{1,5})?$/', $host)) {
+        $host = isset($_SERVER['SERVER_NAME']) ? (string) $_SERVER['SERVER_NAME'] : 'localhost';
+    }
+    return (\Vitrina\Services\Auth::esHttps() ? 'https://' : 'http://') . $host . \Vitrina\Services\Auth::rutaCookie();
+}

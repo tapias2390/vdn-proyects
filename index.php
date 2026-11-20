@@ -39,6 +39,12 @@ function vt_asset($ruta)
       <span class="brand-name">Vitrina</span>
       <span class="brand-sub">proyectos html</span>
     </a>
+    <nav class="seg nav-sec" id="navSec" aria-label="Secciones" hidden>
+      <span class="ind" aria-hidden="true"></span>
+      <button type="button" data-seccion="proyectos" aria-pressed="true"><span data-ic="board"></span><span class="lbl">Proyectos</span></button>
+      <button type="button" data-seccion="clientes" aria-pressed="false"><span data-ic="users"></span><span class="lbl">Clientes</span><span class="nb" id="nbClientes" hidden></span></button>
+      <button type="button" data-seccion="ventas" aria-pressed="false"><span data-ic="embudo"></span><span class="lbl">Ventas</span></button>
+    </nav>
     <span class="conn" id="conn" role="status"><span class="t">Conectando…</span></span>
     <div class="run" id="topRun" hidden></div>
     <button type="button" class="me" id="btnYo" aria-haspopup="menu" aria-expanded="false" aria-controls="menuYo" aria-label="Tu cuenta"></button>
@@ -107,6 +113,70 @@ function vt_asset($ruta)
   </div>
 </main>
 
+<main class="wrap seccion" id="crm" hidden aria-label="Clientes">
+  <div class="dash-grid">
+    <div class="ventana" id="crmPrincipal">
+      <section class="crm-head">
+        <div class="crm-head-tx"><h1 class="crm-t">Clientes</h1><p class="crm-s" id="crmS">Cargando clientes…</p></div>
+        <div class="row">
+          <button type="button" class="btn" data-accion="plantillas" title="Plantillas de mensajes"><span data-ic="plantilla"></span><span class="btn-label">Plantillas</span></button>
+          <button type="button" class="btn btn-ink" data-accion="nuevo-cliente" title="Agregar un cliente"><span data-ic="plus"></span><span class="btn-label">Nuevo cliente</span></button>
+        </div>
+      </section>
+      <section class="sum" aria-label="Resumen de clientes"><div class="states states-4" id="crmKpis" role="group" aria-label="Filtrar clientes"></div></section>
+      <div class="toolbar">
+        <label class="search"><span data-ic="search"></span><input id="crmBuscar" type="search" placeholder="Buscar por nombre, contacto, teléfono o correo" aria-label="Buscar cliente" autocomplete="off"></label>
+        <select class="select select-sm" id="crmPais" aria-label="País"></select>
+        <select class="select select-sm" id="crmEmpresa" aria-label="Empresa VDN"></select>
+        <select class="select select-sm" id="crmSector" aria-label="Sector"></select>
+        <select class="select select-sm" id="crmOrden" aria-label="Ordenar"></select>
+        <div class="who-filter" id="crmQuien" role="group" aria-label="Filtrar por encargado"></div>
+      </div>
+      <div class="dash-main" id="crmLista"><div class="skel"></div></div>
+    </div>
+    <aside class="side" id="crmLateral" aria-label="Seguimientos">
+      <section class="sec">
+        <h2><span class="sq" style="--c:var(--st-ajustes)"><span data-ic="campana"></span></span>Seguimientos<span class="badge" id="crmRecN">0</span></h2>
+        <div class="seg seg-sm" id="segMios" role="group" aria-label="Qué seguimientos ver"><span class="ind" aria-hidden="true"></span><button type="button" data-mios="0" aria-pressed="true">Todos</button><button type="button" data-mios="1" aria-pressed="false">Solo míos</button></div>
+        <ul class="plist" id="crmRecs"></ul>
+      </section>
+      <section class="sec">
+        <h2><span class="sq" style="--c:var(--st-revision)"><span data-ic="chat"></span></span>Contactos recientes</h2>
+        <ul class="plist" id="crmRecientes"></ul>
+      </section>
+      <section class="sec" id="crmMsgSec" hidden>
+        <h2><span class="sq" style="--c:var(--m5)"><span data-ic="mundo"></span></span>Mensajes de clientes<span class="badge" id="crmMsgN">0</span></h2>
+        <ul class="plist" id="crmMsgs"></ul>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<main class="wrap seccion" id="ventas" hidden aria-label="Ventas">
+  <div class="ventana" id="ventasPrincipal">
+    <section class="crm-head">
+      <div class="crm-head-tx"><h1 class="crm-t">Embudo de ventas</h1><p class="crm-s" id="ventasS">Cargando oportunidades…</p></div>
+      <div class="row"><button type="button" class="btn btn-ink" data-accion="nueva-oport" title="Crear una oportunidad"><span data-ic="plus"></span><span class="btn-label">Nueva oportunidad</span></button></div>
+    </section>
+    <section class="sum" aria-label="Resumen de ventas"><div class="states states-4" id="ventasKpis"></div></section>
+    <div class="toolbar">
+      <label class="search"><span data-ic="search"></span><input id="ventasBuscar" type="search" placeholder="Buscar oportunidad o cliente" aria-label="Buscar oportunidad" autocomplete="off"></label>
+      <select class="select select-sm" id="ventasEmpresa" aria-label="Empresa VDN"></select>
+      <div class="who-filter" id="ventasQuien" role="group" aria-label="Filtrar por encargado"></div>
+    </div>
+    <div class="dash-main" id="ventasTablero"><div class="skel"></div></div>
+  </div>
+</main>
+
+<main class="wrap pt-main" id="portal" hidden aria-label="Tus proyectos">
+  <section class="pt-hero" id="ptHero">
+    <h1 id="ptT">Tus proyectos</h1>
+    <p id="ptS">Cargando…</p>
+    <div class="pt-pie"><button type="button" class="btn btn-sm" id="ptSalir" hidden><span data-ic="logout"></span>Salir</button></div>
+  </section>
+  <div id="ptLista"><div class="skel" style="height:180px"></div></div>
+</main>
+
 <section class="detail" id="detalle" hidden aria-label="Proyecto">
   <header class="d-head">
     <button type="button" class="btn btn-ghost btn-sm" id="dVolver"><span data-ic="back"></span>Proyectos</button>
@@ -117,6 +187,7 @@ function vt_asset($ruta)
       <label class="ctl"><span class="av av-sm" id="dEncAv"></span><select id="dEncargado" aria-label="Encargado"></select></label>
       <span class="d-due" id="dEntrega"></span>
       <span class="live" id="dLive" hidden></span>
+      <button type="button" class="btn btn-sm" id="dNuevaVersion" data-accion="subir-version" title="Subir otra versión del proyecto (.zip)" hidden><span data-ic="upload"></span>Nueva versión</button>
     </div>
   </header>
   <div class="d-body">
@@ -133,6 +204,7 @@ function vt_asset($ruta)
         <span class="zoom" id="vZoom"></span>
         <select class="select select-sm" id="vVersion" aria-label="Versión" hidden></select>
         <button type="button" class="btn btn-sm probs" id="vProblemas" hidden></button>
+        <button type="button" class="btn btn-ghost btn-sm btn-icon" id="vDescargar" title="Descargar esta versión (.zip)" aria-label="Descargar esta versión como .zip" hidden><span data-ic="descargar"></span></button>
         <button type="button" class="btn btn-ghost btn-sm btn-icon" id="vRecargar" title="Recargar la vista previa" aria-label="Recargar la vista previa"><span data-ic="refresh"></span></button>
         <button type="button" class="btn btn-ghost btn-sm btn-icon" id="vAmpliar" title="Ampliar la vista previa" aria-label="Ampliar la vista previa"><span data-ic="expand"></span></button>
       </div>
@@ -179,7 +251,8 @@ function vt_asset($ruta)
         <div><h3 class="sec-t">Registros <span class="n" id="tCuenta"></span></h3><ul class="entries" id="tLista"></ul></div>
       </div>
       <div class="tab-panel" id="tp-detalles" role="tabpanel" hidden>
-        <label class="field"><span>Descripción</span><textarea class="textarea" id="fDesc" maxlength="2000" placeholder="Cliente, alcance, enlaces útiles…"></textarea></label>
+        <div class="field"><span>Cliente</span><div class="fila-sel"><select class="select" id="fCli" aria-label="Cliente del proyecto"></select><button type="button" class="btn btn-sm" id="fCliVer" data-accion="ver-cliente-proyecto" hidden>Ver ficha</button></div></div>
+        <label class="field"><span>Descripción</span><textarea class="textarea" id="fDesc" maxlength="2000" placeholder="Alcance, enlaces útiles…"></textarea></label>
         <div class="grid2">
           <label class="field"><span>Prioridad</span><select class="select" id="fPrio"></select></label>
           <label class="field"><span>Fecha de entrega</span><input class="input" id="fEntrega" type="date"></label>
@@ -200,6 +273,11 @@ function vt_asset($ruta)
         <ul class="files" id="aLista"></ul>
       </div>
     </aside>
+    <aside class="desk pt-desk" id="ptDesk" aria-label="Revisión del proyecto" hidden>
+      <div id="ptVer"></div>
+      <section class="caja pt-chat" id="ptChat"><h3 class="sec-t">Conversación con el equipo</h3><div class="notes pt-msgs" id="ptMsgs" aria-live="polite"></div></section>
+      <form class="composer" id="fPtMsg" novalidate><textarea class="textarea" id="ptTexto" maxlength="4000" placeholder="Escribe al equipo. Ctrl + Enter para enviar." aria-label="Mensaje para el equipo"></textarea><div class="row" style="justify-content:flex-end"><button type="submit" class="btn btn-ink btn-sm"><span data-ic="enviar"></span>Enviar</button></div></form>
+    </aside>
   </div>
 </section>
 
@@ -217,6 +295,7 @@ function vt_asset($ruta)
       <div id="sCampos" class="sheet-b" style="padding: 0">
         <label class="field"><span>Nombre del proyecto</span><input class="input" id="sNombre" maxlength="120" required placeholder="Landing Team Gossa"></label>
         <div class="field"><span>Encargado</span><div class="who-pick" id="sEncargado"></div></div>
+        <label class="field"><span>Cliente</span><select class="select" id="sCliente"></select></label>
         <div class="grid2">
           <label class="field"><span>Estado</span><select class="select" id="sEstado"></select></label>
           <label class="field"><span>Prioridad</span><select class="select" id="sPrio"></select></label>
@@ -251,8 +330,48 @@ function vt_asset($ruta)
 <div class="menu" id="menuYo" hidden role="menu" aria-label="Tu cuenta">
   <div class="who" id="menuWho"></div>
   <button type="button" role="menuitem" data-accion="clave"><span data-ic="key"></span>Cambiar mi contraseña</button>
+  <button type="button" role="menuitem" data-accion="mi-correo"><span data-ic="correo"></span>Mi correo para avisos</button>
+  <button type="button" role="menuitem" data-accion="correo-ajustes" id="menuCorreo" hidden><span data-ic="campana"></span>Correo del panel</button>
   <button type="button" role="menuitem" data-accion="accesos" id="menuAccesos" hidden><span data-ic="users"></span>Accesos del equipo</button>
   <button type="button" role="menuitem" data-accion="salir"><span data-ic="logout"></span>Cerrar sesión</button>
+</div>
+
+<div class="modal" id="mCorreo" hidden role="dialog" aria-modal="true" aria-labelledby="mCorreoT">
+  <form class="sheet" id="fCorreo" novalidate>
+    <div class="sheet-h"><h2 id="mCorreoT">Correo del panel</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <p class="muted" style="margin:0;font-size:13px">Con esto el panel envía solo los avisos: al cliente, cuando su proyecto está listo para revisar o le escriben; y al equipo, cuando un cliente responde, aprueba o pide cambios. Usa una cuenta de correo de tu dominio (cPanel → Cuentas de correo).</p>
+      <p class="mm-aviso" id="ceEstado" hidden></p>
+      <label class="field"><span>Cómo se envían</span><select class="select" id="ceModo"><option value="apagado">Apagado: no se envían correos</option><option value="smtp">Con una cuenta de correo (SMTP, recomendado)</option><option value="mail">Con mail() de PHP del hosting</option></select></label>
+      <div class="grid2" id="ceSmtp">
+        <label class="field"><span>Servidor de correo</span><input class="input" id="ceHost" placeholder="mail.tudominio.com" autocomplete="off" spellcheck="false"></label>
+        <div class="grid2" style="gap:10px"><label class="field"><span>Puerto</span><input class="input" id="cePuerto" type="number" min="1" max="65535" value="465"></label><label class="field"><span>Seguridad</span><select class="select" id="ceSeg"><option value="ssl">SSL</option><option value="tls">STARTTLS</option><option value="ninguna">Ninguna</option></select></label></div>
+        <label class="field"><span>Usuario</span><input class="input" id="ceUsuario" placeholder="avisos@tudominio.com" autocomplete="off" spellcheck="false"></label>
+        <label class="field"><span>Contraseña</span><input class="input" id="ceClave" type="password" autocomplete="new-password"></label>
+        <label class="check full"><input type="checkbox" id="ceVerificar" checked> Verificar el certificado del servidor</label>
+        <p class="muted full" style="margin:0;font-size:12px">La contraseña se guarda cifrada en la base de datos y no se vuelve a mostrar. En cPanel suele ser: servidor mail.tudominio.com, puerto 465 y SSL.</p>
+      </div>
+      <div class="grid2">
+        <label class="field"><span>Correo que envía</span><input class="input" id="ceRemitente" type="email" placeholder="avisos@tudominio.com" spellcheck="false"></label>
+        <label class="field"><span>Nombre que ve quien recibe</span><input class="input" id="ceNombre" maxlength="80" placeholder="VDN Value"></label>
+      </div>
+      <div class="fila-sel" style="align-items:flex-end"><label class="field" style="flex:1"><span>Enviar una prueba a</span><input class="input" id="cePrueba" type="email" placeholder="tu@correo.com" spellcheck="false"></label><button type="button" class="btn" data-accion="correo-probar">Enviar prueba</button></div>
+      <div class="login-err" id="ceError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="ceGuardar">Guardar</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mMiCorreo" hidden role="dialog" aria-modal="true" aria-labelledby="mMiCorreoT">
+  <form class="sheet sheet-sm" id="fMiCorreo" novalidate>
+    <div class="sheet-h"><h2 id="mMiCorreoT">Mi correo para avisos</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <p class="muted" style="margin:0;font-size:13px">Te escribimos aquí cuando un cliente responda, apruebe o pida cambios en un proyecto a tu cargo. Si el proyecto no tiene encargado, el aviso va a los administradores. Déjalo vacío si no quieres avisos.</p>
+      <label class="field"><span>Correo</span><input class="input" id="mcCorreo" type="email" autocomplete="email" placeholder="tu@vdnvalue.com" spellcheck="false"></label>
+      <div class="login-err" id="mcError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink">Guardar</button></div>
+  </form>
 </div>
 
 <div class="modal" id="mClave" hidden role="dialog" aria-modal="true" aria-labelledby="mClaveT">
@@ -278,6 +397,103 @@ function vt_asset($ruta)
       <ul class="accs" id="accLista"></ul>
       <div id="accNueva" hidden></div>
     </div>
+  </div>
+</div>
+
+<div class="cajon" id="dCliente" hidden role="dialog" aria-modal="true" aria-labelledby="dcNombre">
+  <div class="cajon-velo" data-cerrar-cliente></div>
+  <section class="cajon-panel">
+    <header class="dc-head">
+      <span id="dcAv"></span>
+      <div class="dc-tx"><h2 id="dcNombre"></h2><p id="dcSub" class="muted"></p><div class="row" id="dcPills"></div></div>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" data-accion="editar-cliente" title="Editar cliente" aria-label="Editar cliente"><span data-ic="lapiz"></span></button>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" data-cerrar-cliente title="Cerrar" aria-label="Cerrar la ficha"><span data-ic="x"></span></button>
+    </header>
+    <div class="dc-acciones" id="dcAcciones"></div>
+    <div class="tabs" id="dcTabs" role="tablist" aria-label="Ficha del cliente"></div>
+    <div class="dc-panel" id="dcPanel"><div class="dc-grid" id="dcA"></div><div class="dc-grid" id="dcB"></div></div>
+  </section>
+</div>
+
+<div class="modal" id="mCliente" hidden role="dialog" aria-modal="true" aria-labelledby="mClienteT">
+  <form class="sheet" id="fCliente" novalidate>
+    <div class="sheet-h"><h2 id="mClienteT">Nuevo cliente</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <label class="field"><span>Empresa o nombre del cliente</span><input class="input" id="kNombre" maxlength="140" placeholder="Clínica Dental Sonrisa" autocomplete="off"></label>
+      <div class="grid2">
+        <label class="field"><span>Persona de contacto</span><input class="input" id="kContacto" maxlength="100" placeholder="Laura Gómez" autocomplete="off"></label>
+        <label class="field"><span>Cargo</span><input class="input" id="kCargo" maxlength="80" placeholder="Gerente" autocomplete="off"></label>
+        <label class="field"><span>Teléfono o WhatsApp</span><input class="input" id="kTelefono" type="tel" maxlength="40" placeholder="300 123 4567" autocomplete="off"></label>
+        <label class="field"><span>Correo</span><input class="input" id="kCorreo" type="email" maxlength="160" placeholder="laura@clinica.com" autocomplete="off"></label>
+        <label class="field"><span>País</span><select class="select" id="kPais"></select></label>
+        <label class="field"><span>Ciudad</span><input class="input" id="kCiudad" maxlength="80" placeholder="Bogotá" autocomplete="off"></label>
+        <label class="field"><span>Empresa VDN</span><select class="select" id="kEmpresa"></select></label>
+        <label class="field"><span>Tipo</span><select class="select" id="kTipo"></select></label>
+        <label class="field"><span>Sector</span><select class="select" id="kSector"></select></label>
+        <label class="field"><span>¿Cómo llegó?</span><select class="select" id="kOrigen"></select></label>
+      </div>
+      <div class="field"><span>Encargado</span><div class="who-pick" id="kEncargado"></div></div>
+      <label class="field"><span>Sitio web o Instagram</span><input class="input" id="kWeb" maxlength="200" placeholder="@clinicasonrisa o https://…" autocomplete="off"></label>
+      <label class="field"><span>Notas</span><textarea class="textarea" id="kNotas" maxlength="4000" placeholder="Qué necesita, presupuesto, cómo prefiere que le escriban…"></textarea></label>
+      <p class="mm-aviso" id="kDuplicado" hidden></p>
+      <div class="login-err" id="kError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><div class="estado" id="kBorrarW"></div><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="kGuardar">Guardar cliente</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mOport" hidden role="dialog" aria-modal="true" aria-labelledby="mOportT">
+  <form class="sheet" id="fOport" novalidate>
+    <div class="sheet-h"><h2 id="mOportT">Nueva oportunidad</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <p class="mm-aviso" id="oSinClientes" hidden>Primero agrega un cliente. <button type="button" class="linklike" data-accion="nuevo-cliente-desde-oport">Agregar cliente</button></p>
+      <label class="field"><span>Cliente</span><select class="select" id="oCliente"></select></label>
+      <label class="field"><span>¿Qué se le vende?</span><input class="input" id="oTitulo" maxlength="140" placeholder="Landing page y gestión de Instagram" autocomplete="off"></label>
+      <div class="grid2">
+        <label class="field"><span>Etapa</span><select class="select" id="oEtapa"></select></label>
+        <label class="field"><span>Empresa VDN</span><select class="select" id="oEmpresa"></select></label>
+        <label class="field"><span>Valor</span><input class="input" id="oValor" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>
+        <label class="field"><span>Moneda</span><select class="select" id="oMoneda"></select></label>
+        <label class="field"><span>Cierre estimado</span><input class="input" id="oCierre" type="date"></label>
+        <label class="field"><span>Encargado</span><select class="select" id="oQuien"></select></label>
+      </div>
+      <label class="field" id="oMotivoW" hidden><span>Motivo de la pérdida</span><input class="input" id="oMotivo" maxlength="200" placeholder="Precio, eligió otra agencia, no respondió…" autocomplete="off"></label>
+      <label class="field"><span>Notas</span><textarea class="textarea" id="oNotas" maxlength="2000" placeholder="Alcance, condiciones, enlaces útiles…"></textarea></label>
+      <div class="login-err" id="oError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><div class="estado" id="oBorrarW"></div><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="oGuardar">Guardar</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mMensaje" hidden role="dialog" aria-modal="true" aria-labelledby="mMensajeT">
+  <div class="sheet">
+    <div class="sheet-h"><h2 id="mMensajeT">Escribir al cliente</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <div class="row" style="justify-content: space-between">
+        <div class="seg" id="mmCanal" role="group" aria-label="Canal"><span class="ind" aria-hidden="true"></span><button type="button" data-canal="whatsapp" aria-pressed="true"><span data-ic="chat"></span>WhatsApp</button><button type="button" data-canal="correo" aria-pressed="false"><span data-ic="correo"></span>Correo</button></div>
+        <p class="mm-para" id="mmPara"></p>
+      </div>
+      <p class="mm-aviso" id="mmAviso" hidden></p>
+      <div class="grid2">
+        <label class="field"><span>Plantilla</span><select class="select" id="mmPlantilla"></select></label>
+        <label class="field" id="mmProyectoW"><span>Proyecto</span><select class="select" id="mmProyecto"></select></label>
+      </div>
+      <label class="field" id="mmAsuntoW"><span>Asunto</span><input class="input" id="mmAsunto" maxlength="200" autocomplete="off"></label>
+      <label class="field"><span>Mensaje</span><textarea class="textarea" id="mmTexto" maxlength="4000" placeholder="Escribe el mensaje o elige una plantilla."></textarea></label>
+      <div id="mmExtra"></div>
+      <label class="check"><input type="checkbox" id="mmRegistrar" checked> Guardar el mensaje en el historial del cliente</label>
+    </div>
+    <div class="sheet-f">
+      <button type="button" class="btn btn-ghost btn-sm" data-accion="plantillas"><span data-ic="plantilla"></span>Plantillas</button>
+      <div class="mm-acc" id="mmAcc" style="margin-left: auto"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="mPlantillas" hidden role="dialog" aria-modal="true" aria-labelledby="mPlantillasT">
+  <div class="sheet" style="width: min(860px, 100%)">
+    <div class="sheet-h"><h2 id="mPlantillasT">Plantillas de mensajes</h2><button type="button" class="btn btn-sm" data-accion="pl-nueva"><span data-ic="plus"></span>Nueva</button><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b"><div class="pl-grid"><ul class="pl-lista" id="plLista"></ul><form class="pl-ed" id="fPlantilla" novalidate></form></div></div>
   </div>
 </div>
 

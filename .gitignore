@@ -1,0 +1,17 @@
+# Contraseñas y ajustes de cada servidor: nunca van al repositorio.
+.env
+.env.produccion
+.env.*.local
+config.php
+
+# Datos de cada instalación (archivos subidos, candado, límites de intentos).
+datos/archivos/
+datos/tmp/
+datos/limites/
+datos/instalado.lock
+
+# Volcados y bases sueltas.
+*.sql
+*.sqlite
+*.sqlite3
+*.log

@@ -310,6 +310,7 @@ function ponerTexto(el, txt) {
 /* Number ticker: cuenta con curva expo-out; si el dato cambia, anima desde el valor que se ve. */
 function formatoDe(el) {
   if (el && el.getAttribute('data-fmt') === 'h') return (v) => fmtH(v);
+  if (el && el.getAttribute('data-fmt') === 'pct') return (v) => Math.round(v) + ' %';
   return (v) => Math.round(v).toLocaleString('es-CO');
 }
 function contar(el, hasta, op = {}) {
@@ -477,7 +478,7 @@ const ANIM = { listo: false, firma: '', retiro: 0, cierre: null };
    Estado
    ===================================================================== */
 const S = {
-  yo: null, esAdmin: false, usuarios: new Map(),
+  yo: null, esAdmin: false, usuarios: new Map(), yoCorreo: '', portal: false,
   conectado: false, sinDb: false, sinInstalar: false, motivo: '', cargando: true, desconexion: false,
   puedeEscribir: true, puedeSubir: false, puedeBorrar: false,
   v: null, desfase: 0, maxArchivoMb: 50, espacio: 0,
@@ -1644,6 +1645,7 @@ async function conectar() {
   let est;
   try { est = await api('estado'); } catch (e) {
     S.cargando = false;
+    if (S.portal) { portalSinServidor(); setTimeout(conectar, 8000); return; }
     if (e.codigo === 'sin_instalar') { S.sinInstalar = true; modoSinDatos(e.message); return; }
     if (e.estado === 0) { S.desconexion = true; pintar(); setTimeout(conectar, 8000); return; }
     modoSinDatos(e.message);
@@ -1652,7 +1654,10 @@ async function conectar() {
   S.sinDb = false; S.sinInstalar = false; S.desconexion = false; S.motivo = ''; S.conectado = true;
   S.maxArchivoMb = Number(est.maxArchivoMb) || 50;
   S.desfase = (Number(est.ahora) || Date.now()) - Date.now();
+  /* Un enlace del portal (#acceso=…) abre la vista del cliente, aunque haya una sesión del equipo. */
+  if (TOKEN_PORTAL) { iniciarPortal(TOKEN_PORTAL); return; }
   if (est.usuario) entrarComo(est.usuario);
+  else if (est.portal) iniciarPortal(null);
   else { S.cargando = false; mostrarLogin(); pintar(); }
 }
 function modoSinDatos(motivo) {
@@ -1663,7 +1668,7 @@ function modoSinDatos(motivo) {
 }
 function entrarComo(u) {
   if (!u || !MI[u.id]) { mostrarLogin('Ese usuario no está en la lista del equipo.'); return; }
-  S.yo = u.id; S.esAdmin = !!u.esAdmin;
+  S.yo = u.id; S.esAdmin = !!u.esAdmin; S.yoCorreo = u.correo || '';
   S.puedeEscribir = true; S.puedeSubir = true; S.puedeBorrar = S.esAdmin;
   lsSet('vitrina.usuario', u.id);
   ocultarLogin();
@@ -1689,6 +1694,7 @@ function aplicarDatos(j) {
   if (S.abrirPendiente && S.proyectos.has(S.abrirPendiente)) { const id = S.abrirPendiente; S.abrirPendiente = null; irAProyecto(id); }
   if (S.detalle && S.detalle !== '__ejemplo') cargarDetalle(S.detalle);
   if (!$('#mAccesos').hidden) pintarAccesos();
+  crmAplicar(j);
   aplicarRuta();
 }
 async function refrescar() {
@@ -1699,7 +1705,7 @@ async function refrescar() {
     const j = await api('datos', { query: S.v == null ? {} : { v: S.v } });
     if (!S.yo) return;
     S.desfase = (Number(j.ahora) || Date.now()) - Date.now();
-    if (j.yo) { S.esAdmin = !!j.yo.esAdmin; S.puedeBorrar = S.esAdmin; }
+    if (j.yo) { S.esAdmin = !!j.yo.esAdmin; S.puedeBorrar = S.esAdmin; S.yoCorreo = j.yo.correo || ''; }
     const antes = S.desconexion || S.cargando;
     S.desconexion = false; S.cargando = false;
     if (!j.sinCambios) aplicarDatos(j);
@@ -1956,7 +1962,10 @@ function pintar() {
   requestAnimationFrame(() => { pendiente = false; pintarTodo(); });
 }
 function pintarTodo() {
-  pintarCabecera(); pintarBanner(); pintarHero(); pintarResumen(); pintarProyectos(); pintarLateral();
+  if (S.portal) return;
+  pintarCabecera(); pintarBanner();
+  if (C.seccion === 'proyectos') { pintarHero(); pintarResumen(); pintarProyectos(); pintarLateral(); }
+  pintarCrm();
   if (S.detalle && S.detalle !== '__ejemplo') pintarDetalle();
   entradaInicial();
 }
@@ -2047,6 +2056,7 @@ function resumenHero() {
   let txt = equipo.length ? `Hay ${listaY(equipo)}.` : 'Todo al día: no hay revisiones ni entregas pendientes.';
   const mios = S.yo ? activos.filter(p => p.encargado === S.yo).length : 0;
   if (mios) txt += ` Tú llevas ${cuantos(mios, 'proyecto activo', 'proyectos activos')}.`;
+  txt += crmResumenHero();
   return txt;
 }
 function pintarHero() {
@@ -2072,7 +2082,7 @@ function pintarHero() {
   chip.hidden = !ult;
   if (ult) {
     const nuevo = chip._k && chip._k !== ult.k;
-    chip.innerHTML = `${av(ult.quien, 'av-sm')}<span class="tx">${ult.html} · ${esc(fmtRel(ult.f))}</span>`;
+    chip.innerHTML = `${avQuien(ult.quien, ult.pid, 'av-sm')}<span class="tx">${ult.html} · ${esc(fmtRel(ult.f))}</span>`;
     chip._k = ult.k;
     if (nuevo && ANIM.listo && tableroVisible()) MOV.growIn(chip);
   }
@@ -2082,7 +2092,7 @@ function filtrados() {
   const q = S.filtro.q.trim().toLowerCase();
   return [...S.proyectos.values()]
     .filter(p => !S.filtro.quien || p.encargado === S.filtro.quien)
-    .filter(p => !q || String(p.nombre || '').toLowerCase().includes(q) || String(p.descripcion || '').toLowerCase().includes(q))
+    .filter(p => !q || String(p.nombre || '').toLowerCase().includes(q) || String(p.descripcion || '').toLowerCase().includes(q) || (p.clienteId && C.clientes.has(p.clienteId) && String(C.clientes.get(p.clienteId).nombre).toLowerCase().includes(q)))
     .sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
 }
 function tarjeta(p, ag) {
@@ -2095,6 +2105,7 @@ function tarjeta(p, ag) {
   return `<article class="card st-${esc(p.estado || 'pendiente')}" data-k="card-${esc(p.id)}" data-abrir="${esc(p.id)}" ${S.puedeEscribir ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(p.nombre)}">
     <div class="card-top"><h4 class="card-t">${esc(p.nombre || 'Sin nombre')}</h4>${p.version ? `<span class="ver">v${Number(p.version.n) || 1}</span>` : ''}</div>
     ${p.descripcion ? `<p class="card-d">${esc(p.descripcion)}</p>` : ''}
+    ${p.clienteId && C.clientes.has(p.clienteId) ? `<span class="card-cli">${ic('maletin')}<span>${esc(C.clientes.get(p.clienteId).nombre)}</span></span>` : ''}
     <div class="meta"><span>${av(p.encargado, 'av-sm')}${esc(p.encargado ? nombre(p.encargado) : 'Sin encargado')}</span>${ent ? `<span class="tag ${ent.cls}">${esc(ent.txt)}</span>` : ''}${prio}</div>
     ${(min || est) ? `<div class="card-time"><div class="meter${est && min / 60 > est ? ' over' : ''}"><i style="width:${est ? pct : 100}%"></i></div><span>${fmtH(min)}${est ? ' / ' + esc(String(est).replace('.', ',')) + ' h' : ''}</span></div>` : ''}
     ${(pend || vivos.length) ? `<div class="meta">${pend ? `<span>${ic('note')}${pend} ${pend === 1 ? 'nota pendiente' : 'notas pendientes'}</span>` : ''}${vivos.map(([q]) => `<span class="live">${esc(nombre(q))}</span>`).join('')}</div>` : ''}
@@ -2112,7 +2123,7 @@ function htmlLista(lista, ag) {
   const filas = lista.filter(p => !S.filtro.estado || (p.estado || 'pendiente') === S.filtro.estado);
   return `<div class="table-wrap"><table><thead><tr><th>Proyecto</th><th>Estado</th><th>Encargado</th><th>Entrega</th><th>Horas</th><th>Notas</th><th>Versión</th><th>Actualizado</th></tr></thead><tbody>${filas.map(p => {
     const ent = infoEntrega(p), min = ag.minutos.get(p.id) || 0, est = Number(p.horasEstimadas) || 0, pend = ag.pend.get(p.id) || 0;
-    return `<tr data-k="row-${esc(p.id)}" data-abrir="${esc(p.id)}"><td><span class="t">${esc(p.nombre)}</span></td>
+    return `<tr data-k="row-${esc(p.id)}" data-abrir="${esc(p.id)}"><td><span class="t">${esc(p.nombre)}</span>${p.clienteId && C.clientes.has(p.clienteId) ? `<span class="sub">${esc(C.clientes.get(p.clienteId).nombre)}</span>` : ''}</td>
       <td>${S.puedeEscribir ? `<select class="select select-sm" data-estado-de="${esc(p.id)}" aria-label="Estado de ${esc(p.nombre)}">${ESTADOS.map(e => `<option value="${e.id}"${(p.estado || 'pendiente') === e.id ? ' selected' : ''}>${esc(e.nombre)}</option>`).join('')}</select>` : `<span class="pill st-${esc(p.estado || 'pendiente')}"><span class="dot"></span>${esc((ES[p.estado] || ES.pendiente).nombre)}</span>`}</td>
       <td><span class="who">${av(p.encargado, 'av-sm')}${esc(p.encargado ? nombre(p.encargado) : '—')}</span></td>
       <td class="${ent ? ent.cls : ''}">${ent ? esc(ent.txt) : '—'}</td>
@@ -2149,12 +2160,17 @@ function textoActividad(a) {
     case 'version': return `${quien} subió la versión v${Number(a.n) || '?'} de ${pn}${a.detalle ? ': «' + esc(String(a.detalle).slice(0, 80)) + '»' : ''}`;
     case 'entrega': return a.a ? `${quien} puso la entrega de ${pn} el ${esc(fmtDia(a.a))}` : `${quien} quitó la fecha de entrega de ${pn}`;
     case 'prioridad': return `${quien} cambió la prioridad de ${pn} a ${esc((PR[a.a] || {}).nombre || a.a)}`;
+    case 'cliente': return actividadCliente(a, quien, pn);
+    case 'descarga': return `${quien} descargó la v${Number(a.n) || '?'} de ${pn}`;
+    case 'restaurar': return `${quien} volvió a la v${Number(a.n) || '?'} de ${pn}`;
+    case 'aprobado': return `El cliente aprobó la v${Number(a.n) || '?'} de ${pn}`;
+    case 'cambios': return `El cliente pidió cambios en la v${Number(a.n) || '?'} de ${pn}${a.detalle ? ': «' + esc(String(a.detalle).slice(0, 80)) + '»' : ''}`;
     default: return `${quien} actualizó ${pn}`;
   }
 }
 function feedReciente(n) {
   const items = [];
-  for (const a of S.actividad) items.push({ k: 'a' + (a.id || (a.fecha + a.tipo + a.usuario)), f: a.fecha, pid: a.proyectoId, quien: a.usuario, html: textoActividad(a) });
+  for (const a of S.actividad) if (a.tipo !== 'descarga') items.push({ k: 'a' + (a.id || (a.fecha + a.tipo + a.usuario)), f: a.fecha, pid: a.proyectoId, quien: a.usuario, html: textoActividad(a) });
   for (const x of S.notas) { const p = S.proyectos.get(x.proyectoId); items.push({ k: 'n' + x.id, f: x.creada, pid: x.proyectoId, quien: x.autor, html: `${esc(nombre(x.autor))} comentó en <b>${esc(p ? p.nombre : 'un proyecto')}</b>: «${esc(String(x.texto || '').slice(0, 70))}${String(x.texto || '').length > 70 ? '…' : ''}»` }); }
   for (const t of S.tiempos) { const p = S.proyectos.get(t.proyectoId); items.push({ k: 't' + t.id, f: t.creado || t.fin || 0, pid: t.proyectoId, quien: t.miembro, html: `${esc(nombre(t.miembro))} registró ${esc(fmtDur(t.minutos))} en <b>${esc(p ? p.nombre : 'un proyecto')}</b>` }); }
   return items.filter(i => S.proyectos.has(i.pid)).sort((a, b) => (b.f || 0) - (a.f || 0)).slice(0, n);
@@ -2206,7 +2222,7 @@ function pintarLateral() {
   morph($('#lateral'), semanaHtml() + `
     <section class="sec" data-k="sec-vivos"><h2><span class="sq" style="--c:var(--ok)">${ic('rayo')}</span>Trabajando ahora<span class="badge" data-pop>${vivos.length}</span></h2><ul class="plist">${vivos.map(([q, c]) => `<li data-k="vivo-${q}" data-abrir="${esc(c.proyectoId)}">${av(q, 'av-sm')}<span class="tx"><b>${esc(nombre(q))}</b><br><span class="sub">${esc(S.proyectos.get(c.proyectoId).nombre)}</span></span><span class="r" data-desde="${Number(c.inicio)}">${fmtReloj(Date.now() - c.inicio)}</span></li>`).join('') || '<li class="vacio" data-k="vivo-0">Nadie tiene el cronómetro encendido.</li>'}</ul></section>
     <section class="sec" data-k="sec-entregas"><h2><span class="sq" style="--c:var(--st-ajustes)">${ic('calendario')}</span>Entregas próximas<span class="badge" data-pop>${proximas.length}</span></h2><ul class="plist">${proximas.map(p => { const e = infoEntrega(p); return `<li data-k="ent-${esc(p.id)}" data-abrir="${esc(p.id)}">${av(p.encargado, 'av-sm')}<span class="tx"><b>${esc(p.nombre)}</b><br><span class="sub ${e.cls}">${esc(e.txt)}</span></span><span class="pill st-${esc(p.estado || 'pendiente')}"><span class="dot"></span>${esc((ES[p.estado] || ES.pendiente).nombre)}</span></li>`; }).join('') || '<li class="vacio" data-k="ent-0">Nada vence en los próximos 7 días.</li>'}</ul></section>
-    <section class="sec" data-k="sec-act"><h2><span class="sq" style="--c:var(--st-revision)">${ic('pulso')}</span>Actividad reciente</h2><ul class="plist">${feed.map(i => `<li data-k="act-${esc(i.k)}" data-abrir="${esc(i.pid)}">${av(i.quien, 'av-sm')}<span class="tx">${i.html}<br><span class="sub">${esc(fmtRel(i.f))}</span></span><span></span></li>`).join('') || '<li class="vacio" data-k="act-0">Aquí aparecen las notas, las horas y los cambios del equipo.</li>'}</ul></section>`, { animar: ANIM.listo && tableroVisible(), alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+    <section class="sec" data-k="sec-act"><h2><span class="sq" style="--c:var(--st-revision)">${ic('pulso')}</span>Actividad reciente</h2><ul class="plist">${feed.map(i => `<li data-k="act-${esc(i.k)}" data-abrir="${esc(i.pid)}">${avQuien(i.quien, i.pid, 'av-sm')}<span class="tx">${i.html}<br><span class="sub">${esc(fmtRel(i.f))}</span></span><span></span></li>`).join('') || '<li class="vacio" data-k="act-0">Aquí aparecen las notas, las horas y los cambios del equipo.</li>'}</ul></section>`, { animar: ANIM.listo && tableroVisible(), alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
 }
 
 /* =====================================================================
@@ -2214,9 +2230,11 @@ function pintarLateral() {
    ===================================================================== */
 function rutaActual() { const m = /^#proyecto-([A-Za-z0-9]+)$/.exec(location.hash); return m ? m[1] : null; }
 function aplicarRuta() {
+  if (S.portal) return;
   const id = rutaActual();
-  if (id) { if (S.proyectos.has(id)) abrirDetalle(id); else if (!S.cargando && S.conectado) { location.hash = ''; } return; }
+  if (id) { if (S.proyectos.has(id)) { if (C.cliente) cerrarCliente(true); abrirDetalle(id); } else if (!S.cargando && S.conectado) { location.hash = hashDe(C.seccion); } return; }
   if (S.detalle && S.detalle !== '__ejemplo') cerrarDetalle(true);
+  crmRuta(location.hash.slice(1));
 }
 function irAProyecto(id) { if (!S.proyectos.has(id)) return; if (location.hash === '#proyecto-' + id) abrirDetalle(id); else location.hash = 'proyecto-' + id; }
 async function cargarDetalle(pid) {
@@ -2233,7 +2251,7 @@ function abrirDetalle(id) {
   if (S.detalle === id) return;
   const el = $('#detalle');
   const desdeTablero = tableroVisible();
-  S.detalle = id; S.ultimaVersionVista = null;
+  S.detalle = id; S.ultimaVersionVista = null; C.hiloPid = null; C.hilo = null;
   cancelarCierreDetalle();
   ['#nLista', '#tLista', '#hVersiones', '#hActividad'].forEach(x => { $(x).innerHTML = ''; });
   el.hidden = false; el.classList.remove('demo');
@@ -2252,7 +2270,7 @@ function cerrarDetalle(desdeRuta) {
   S.detToken++;
   S.detalle = null; tokenVisor++;
   document.body.classList.remove('con-detalle');
-  if (!desdeRuta && rutaActual()) location.hash = '';
+  if (!desdeRuta && rutaActual()) { const v = C.volverA; C.volverA = null; location.hash = v ? v.slice(1) : hashDe(C.seccion); }
   animarCerrarDetalle(() => { V.limpiar(); const d = $('#detalle'); d.hidden = true; d.classList.remove('expand', 'demo'); });
   volverTablero();
   pintar();
@@ -2260,13 +2278,13 @@ function cerrarDetalle(desdeRuta) {
 function selTab(t) {
   const antes = S.tab, visible = !$('#detalle').hidden;
   S.tab = t;
-  $$('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
-  $$('.tab-panel').forEach(p => { p.hidden = p.id !== 'tp-' + t; });
-  const act = $(`.tab[data-tab="${t}"]`);
-  moverIndicador($('.tabs'), act, visible);
+  $$('#detalle .tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  $$('#detalle .tab-panel').forEach(p => { p.hidden = p.id !== 'tp-' + t; });
+  const act = $(`#detalle .tab[data-tab="${t}"]`);
+  moverIndicador($('#detalle .tabs'), act, visible);
   if (antes !== t && visible) {
     MOV.cruce(act);
-    const viejo = $(`.tab[data-tab="${antes}"]`);
+    const viejo = $(`#detalle .tab[data-tab="${antes}"]`);
     if (viejo) MOV.cruce(viejo);
     cascada(Array.from($('#tp-' + t).children).filter(x => !x.hidden), MOV.blurInSm, 0, CASCADA.items);
   }
@@ -2292,10 +2310,12 @@ function pintarDetalle(inicial) {
   if (!inicial && p.version && p.version.id !== S.ultimaVersionVista) {
     const siguiendo = !V.verId || V.verId === S.ultimaVersionVista;
     S.ultimaVersionVista = p.version.id;
-    if (siguiendo) { verVersion(p); if (p.version.por !== S.yo) toast(`${nombre(p.version.por)} subió la versión v${p.version.n}.`); }
+    const nueva = !S.detVersiones.length || Number(p.version.n) >= Math.max(...S.detVersiones.map(v => Number(v.n) || 0));
+    if (siguiendo) { verVersion(p); if (p.version.por !== S.yo && nueva) toast(`${nombre(p.version.por)} subió la versión v${p.version.n}.`); else if (!nueva && S.restaurando !== p.version.id) toast(`La versión actual ahora es la v${p.version.n}.`); }
   }
   pintarNotas(); pintarTiempo(); pintarDetalles(); pintarHistorial(); pintarVersionesSelect(); pintarDetalleContexto();
   $('#hSubir').hidden = !(S.puedeSubir && S.puedeEscribir);
+  $('#dNuevaVersion').hidden = !(S.puedeSubir && S.puedeEscribir);
 }
 function pintarDetalleContexto() {
   const ver = S.detVersiones.find(v => v.id === V.verId);
@@ -2304,12 +2324,13 @@ function pintarDetalleContexto() {
   if (ok) $('#nCtxTxt').textContent = `${V.pagina}${ver ? ' · v' + ver.n : ''}`;
 }
 function pintarVersionesSelect() {
+  const vd = $('#vDescargar'); if (vd) vd.hidden = !(V.verId && S.detalle && S.detalle !== '__ejemplo');
   const sel = $('#vVersion');
   const vs = S.detVersiones;
   sel.hidden = vs.length < 2 || S.detalle === '__ejemplo';
   if (sel.hidden) return;
   const p = S.proyectos.get(S.detalle);
-  sel.innerHTML = vs.map(v => `<option value="${esc(v.id)}">v${Number(v.n) || 1}${p && p.version && p.version.id === v.id ? ' (actual)' : ''} · ${esc(fmtFecha(v.fecha))}</option>`).join('');
+  sel.innerHTML = vs.map(v => `<option value="${esc(v.id)}">v${Number(v.n) || 1} · ${p && p.version && p.version.id === v.id ? 'actual' : esc(fmtDia(hoyISO(new Date(v.fecha))))}</option>`).join('');
   if (V.verId) sel.value = V.verId;
 }
 function pintarNotas() {
@@ -2378,6 +2399,11 @@ function pintarDetalles() {
   const setv = (el, v) => { if (document.activeElement !== el) el.value = v; el.disabled = !S.puedeEscribir; };
   const prio = $('#fPrio'); if (!prio.options.length) prio.innerHTML = PRIOS.map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join('');
   setv($('#fDesc'), p.descripcion || ''); setv(prio, p.prioridad || 'media'); setv($('#fEntrega'), p.entrega || ''); setv($('#fHoras'), p.horasEstimadas == null ? '' : p.horasEstimadas);
+  const fc = $('#fCli');
+  const opcCli = '<option value="">Sin cliente</option>' + [...C.clientes.values()].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).map(c => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('') + (p.clienteId && !C.clientes.has(p.clienteId) ? `<option value="${esc(p.clienteId)}">${C.listo ? 'Cliente eliminado' : 'Cargando…'}</option>` : '');
+  if (fc._html !== opcCli && document.activeElement !== fc) { fc._html = opcCli; fc.innerHTML = opcCli; }
+  setv(fc, p.clienteId || '');
+  $('#fCliVer').hidden = !(p.clienteId && C.clientes.has(p.clienteId));
   const ini = $('#fInicio');
   const actual = S.detVersiones.find(v => p.version && v.id === p.version.id);
   const pags = actual ? actual.paginas : (V.paginas || []);
@@ -2391,8 +2417,8 @@ function pintarDetalles() {
 }
 function pintarHistorial() {
   const p = S.proyectos.get(S.detalle); if (!p) return;
-  morph($('#hVersiones'), S.detVersiones.map(v => `<li data-k="v-${esc(v.id)}" class="${p.version && p.version.id === v.id ? 'actual' : ''}"><span class="vn">v${Number(v.n) || 1}</span><span><span>${esc(v.nombreZip || 'proyecto.zip')} · ${Number(v.archivos)} archivos · ${esc(fmtBytes(v.bytes))}</span><br><span class="sub">${esc(nombre(v.subidoPor))} · ${esc(fmtFecha(v.fecha))}</span></span><button type="button" class="btn btn-sm${V.verId === v.id ? ' btn-ink' : ''}" data-ver-version="${esc(v.id)}">${V.verId === v.id ? 'Viendo' : 'Ver'}</button></li>`).join('') || '<li style="display:block;border:0" class="muted" data-k="v-0">Este proyecto aún no tiene versiones.</li>', { animar: !$('#detalle').hidden, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
-  morph($('#hActividad'), S.detActividad.map(a => `<li data-k="h-${esc(a.id || (a.fecha + a.tipo + a.usuario))}">${av(a.usuario, 'av-sm')}<span>${textoActividad(a)}<br><span class="sub">${esc(fmtFecha(a.fecha))}</span></span></li>`).join('') || '<li class="muted" style="display:block" data-k="h-0">Sin actividad todavía.</li>', { animar: !$('#detalle').hidden, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+  morph($('#hVersiones'), S.detVersiones.map(v => { const actual = p.version && p.version.id === v.id, cambios = cambiosDe(v), n = Number(v.n) || 1; return `<li data-k="v-${esc(v.id)}" class="${actual ? 'actual' : ''}"><span class="vn">v${n}</span><span class="v-tx"><span>${esc(v.nombreZip || 'proyecto.zip')} · ${Number(v.archivos)} archivos · ${esc(fmtBytes(v.bytes))}${actual ? ' · <b class="v-act">Actual</b>' : ''}</span><br><span class="sub">${esc(nombre(v.subidoPor))} · ${esc(fmtFecha(v.fecha))}</span>${cambios ? `<span class="v-cambios">${esc(cambios)}</span>` : ''}</span><span class="v-acc"><button type="button" class="btn btn-sm${V.verId === v.id ? ' btn-ink' : ''}" data-ver-version="${esc(v.id)}">${V.verId === v.id ? 'Viendo' : 'Ver'}</button><button type="button" class="btn btn-sm btn-icon" data-descargar-version="${esc(v.id)}" title="Descargar la v${n} (.zip)" aria-label="Descargar la v${n} como .zip">${ic('descargar')}</button>${!actual && S.puedeEscribir ? `<button type="button" class="btn btn-sm btn-icon" data-restaurar-version="${esc(v.id)}" title="Volver a la v${n}" aria-label="Volver a la v${n}">${ic('restaurar')}</button>` : ''}</span></li>`; }).join('') || '<li style="display:block;border:0" class="muted" data-k="v-0">Este proyecto aún no tiene versiones.</li>', { animar: !$('#detalle').hidden, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+  morph($('#hActividad'), S.detActividad.map(a => `<li data-k="h-${esc(a.id || (a.fecha + a.tipo + a.usuario))}">${avQuien(a.usuario, a.proyectoId, 'av-sm')}<span>${textoActividad(a)}<br><span class="sub">${esc(fmtFecha(a.fecha))}</span></span></li>`).join('') || '<li class="muted" style="display:block" data-k="h-0">Sin actividad todavía.</li>', { animar: !$('#detalle').hidden, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
 }
 function pintarArchivos() {
   const m = V.manifiesto;
@@ -2536,6 +2562,8 @@ const Sub = {
     $('#sEstado').innerHTML = ESTADOS.map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join(''); $('#sEstado').value = 'progreso';
     $('#sPrio').innerHTML = PRIOS.map(x => `<option value="${x.id}">${esc(x.nombre)}</option>`).join(''); $('#sPrio').value = 'media';
     $('#sEncargado').innerHTML = MIEMBROS.map(m => `<label style="--m:${m.color}"><input type="radio" name="sEnc" value="${m.id}"${m.id === S.yo ? ' checked' : ''}>${av(m.id)}${esc(m.nombre)}</label>`).join('');
+    $('#sCliente').innerHTML = '<option value="">Sin cliente</option>' + [...C.clientes.values()].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).map(c => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('');
+    $('#sCliente').value = C.subirPara && C.clientes.has(C.subirPara) ? C.subirPara : ''; C.subirPara = null;
     this.estado('');
     this.habilitar();
     $('#sEspacio').hidden = S.sinDb;
@@ -2613,7 +2641,7 @@ const Sub = {
         const r = await api('crearProyecto', { datos: {
           nombre: nombreP.slice(0, 120), descripcion: $('#sDesc').value.trim().slice(0, 2000), estado: $('#sEstado').value,
           encargado: MI[enc] ? enc : null, prioridad: $('#sPrio').value, entrega: $('#sEntrega').value || null,
-          horasEstimadas: isFinite(horas) && horas > 0 ? horas : null,
+          horasEstimadas: isFinite(horas) && horas > 0 ? horas : null, clienteId: $('#sCliente').value || null,
         } });
         pid = r.id;
         /* Si algo falla después de aquí, el siguiente intento sube la versión a este proyecto en vez de crear otro. */
@@ -2647,6 +2675,1753 @@ const Sub = {
     }
   },
 };
+
+/* =====================================================================
+   Versiones: descargar como .zip, volver a una versión anterior e historial.
+   El .zip se arma en el navegador (sin librerías): deflate con CompressionStream
+   cuando conviene, y sin comprimir para imágenes, fuentes y videos.
+   ===================================================================== */
+Object.assign(ICONOS, {
+  descargar: '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>',
+  restaurar: '<path d="M4 12a8 8 0 1 0 2.4-5.7M4 4.5v4.8h4.8"/><path d="M12 8v4l2.8 1.8"/>',
+});
+const CRC_TABLA = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_TABLA[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+const YA_COMPRIMIDO = /\.(png|jpe?g|gif|webp|avif|ico|woff2?|mp4|webm|mov|mp3|ogg|m4a|zip|gz|br|pdf)$/i;
+async function desinflar(u8) {
+  if (typeof CompressionStream !== 'function') return null;
+  try { return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()); } catch (e) { return null; }
+}
+/* files: Map(ruta → { blob }). Devuelve un Blob .zip con nombres UTF-8. */
+async function crearZip(files, alAvanzar) {
+  const enc = new TextEncoder(), partes = [], central = [];
+  const d = new Date();
+  const hora = (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2);
+  const fecha = ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let offset = 0, n = 0;
+  for (const [ruta, f] of files) {
+    const datos = new Uint8Array(await f.blob.arrayBuffer());
+    const nombreB = enc.encode(ruta.replace(/^\/+/, ''));
+    const crc = crc32(datos);
+    let metodo = 0, cuerpo = datos;
+    if (datos.length > 256 && !YA_COMPRIMIDO.test(ruta)) { const z = await desinflar(datos); if (z && z.length < datos.length) { metodo = 8; cuerpo = z; } }
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, metodo, true);
+    lh.setUint16(10, hora, true); lh.setUint16(12, fecha, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, cuerpo.length, true); lh.setUint32(22, datos.length, true); lh.setUint16(26, nombreB.length, true); lh.setUint16(28, 0, true);
+    partes.push(lh.buffer, nombreB, cuerpo);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, metodo, true);
+    ch.setUint16(12, hora, true); ch.setUint16(14, fecha, true); ch.setUint32(16, crc, true); ch.setUint32(20, cuerpo.length, true); ch.setUint32(24, datos.length, true);
+    ch.setUint16(28, nombreB.length, true); ch.setUint32(42, offset, true);
+    central.push(ch.buffer, nombreB);
+    offset += 30 + nombreB.length + cuerpo.length;
+    n++;
+    if (alAvanzar && n % 10 === 0) { alAvanzar(n, files.size); await sleep(0); }
+  }
+  const tamCentral = central.reduce((t, x) => t + x.byteLength, 0);
+  const fin = new DataView(new ArrayBuffer(22));
+  fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, n, true); fin.setUint16(10, n, true); fin.setUint32(12, tamCentral, true); fin.setUint32(16, offset, true);
+  return new Blob([...partes, ...central, fin.buffer], { type: 'application/zip' });
+}
+function nombreArchivo(t) { return String(t || 'proyecto').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || 'proyecto'; }
+function vInfo(p, vid) {
+  const v = S.detVersiones.find(x => x.id === vid);
+  if (v) return v;
+  return p && p.version && p.version.id === vid ? { id: vid, n: p.version.n, entrada: p.version.entrada, fecha: p.version.fecha, nombreZip: p.version.nombreZip, archivos: p.version.archivos, bytes: p.version.bytes, subidoPor: p.version.por, paginas: [] } : null;
+}
+let descargando = false;
+async function descargarVersion(pid, vid) {
+  const p = S.proyectos.get(pid);
+  if (!p || !vid || descargando) return;
+  const v = vInfo(p, vid);
+  descargando = true;
+  const btns = $$(`[data-descargar-version="${vid}"], #vDescargar`);
+  btns.forEach(b => { b.disabled = true; });
+  toast(`Preparando el .zip de la v${v ? v.n : '?'}…`);
+  try {
+    const ver = await obtenerVersion(vid);
+    if (ver.faltan && ver.faltan.length) toast(`${ver.faltan.length} ${ver.faltan.length === 1 ? 'archivo no se pudo descargar' : 'archivos no se pudieron descargar'} y no van en el .zip.`);
+    const zip = await crearZip(ver.files);
+    const nombreZip = `${nombreArchivo(p.nombre)}-v${v ? v.n : 1}.zip`;
+    const ok = await guardarArchivo(nombreZip, zip);
+    if (ok) registrarDescarga(p, v);
+  } catch (e) {
+    console.error(e);
+    toast('No se pudo preparar el .zip: ' + mensajeError(e));
+  } finally {
+    descargando = false;
+    btns.forEach(b => { b.disabled = false; });
+  }
+}
+async function restaurarVersion(pid, vid) {
+  const p = S.proyectos.get(pid), v = vInfo(p, vid);
+  if (!p || !v || (p.version && p.version.id === vid)) return;
+  S.restaurando = vid;
+  setTimeout(() => { if (S.restaurando === vid) S.restaurando = null; }, 8000);
+  const ok = await guardarRestauracion(p, v);
+  if (!ok) return;
+  toast(`La v${v.n} es otra vez la versión actual. Las demás siguen en el historial.`);
+  if (S.detalle === pid) verVersion(S.proyectos.get(pid) || p, vid);
+}
+/* Qué cambió en cada versión: sale del historial del proyecto. */
+function cambiosDe(v) {
+  const a = S.detActividad.find(x => x.tipo === 'version' && Number(x.n) === Number(v.n) && x.detalle);
+  return a ? a.detalle : '';
+}
+
+/* ===== VERSIONES · DATOS (versión del hosting) ===== */
+async function guardarArchivo(nombre, blob) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nombre; a.rel = 'noopener'; a.style.display = 'none';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+function registrarDescarga(p, v) {
+  if (!S.yo || !v || S.portal) return;
+  api('registrarDescarga', { datos: { proyectoId: p.id, versionId: v.id } }).then(() => { refrescar(); if (S.detalle === p.id) cargarDetalle(p.id); }).catch(() => null);
+}
+function guardarRestauracion(p, v) {
+  const antes = p.version;
+  p.version = { id: v.id, n: v.n, entrada: v.entrada, archivos: v.archivos, bytes: v.bytes, fecha: v.fecha, por: v.subidoPor || null, nombreZip: v.nombreZip || '' };
+  p.paginaInicio = null;
+  pintar();
+  return guardar(() => api('restaurarVersion', { datos: { proyectoId: p.id, versionId: v.id } })).then((r) => {
+    if (!r) { p.version = antes; pintar(); return false; }
+    if (S.detalle === p.id) cargarDetalle(p.id);
+    return true;
+  });
+}
+/* ===== VERSIONES · FIN DATOS ===== */
+
+function versionesClick(e, t) {
+  const dv = t.closest('[data-descargar-version]');
+  if (dv) { descargarVersion(S.detalle, dv.dataset.descargarVersion); return true; }
+  const rv = t.closest('[data-restaurar-version]');
+  if (rv) { restaurarVersion(S.detalle, rv.dataset.restaurarVersion); return true; }
+  if (t.closest('#vDescargar')) { descargarVersion(S.detalle, V.verId); return true; }
+  return false;
+}
+/* =====================================================================
+   CRM. Clientes, seguimiento, embudo de ventas, plantillas y mensajes.
+   VDN trabaja en Colombia y España: teléfonos con +57 o +34, valores en € o COP.
+   ===================================================================== */
+const PAISES = [
+  { id: 'CO', nombre: 'Colombia', pref: '57', bandera: '🇨🇴', moneda: 'COP' },
+  { id: 'ES', nombre: 'España', pref: '34', bandera: '🇪🇸', moneda: 'EUR' },
+  { id: 'OT', nombre: 'Otro país', pref: '', bandera: '🌎', moneda: 'USD' },
+];
+const EMPRESAS_VDN = [{ id: 'value', nombre: 'VDN Value' }, { id: 'brands', nombre: 'VDN Brands' }, { id: 'valley', nombre: 'VDN Valley' }];
+const SECTORES = [
+  { id: 'salud', nombre: 'Clínicas, estética y despachos' },
+  { id: 'startups', nombre: 'Startups y emprendedores' },
+  { id: 'retail', nombre: 'Restaurantes, retail y franquicias' },
+  { id: 'construccion', nombre: 'Construcción, reformas e inmobiliarias' },
+  { id: 'otro', nombre: 'Otro sector' },
+];
+const ORIGENES = [
+  { id: 'instagram', nombre: 'Instagram' }, { id: 'tiktok', nombre: 'TikTok' }, { id: 'anuncios', nombre: 'Anuncios (Meta o TikTok)' },
+  { id: 'referido', nombre: 'Referido' }, { id: 'web', nombre: 'Sitio web' }, { id: 'whatsapp', nombre: 'WhatsApp' }, { id: 'otro', nombre: 'Otro' },
+];
+const TIPOS_CLI = [{ id: 'prospecto', nombre: 'Prospecto' }, { id: 'cliente', nombre: 'Cliente' }, { id: 'inactivo', nombre: 'Inactivo' }];
+const ETAPAS = [
+  { id: 'nuevo', nombre: 'Nuevo' }, { id: 'contactado', nombre: 'Contactado' }, { id: 'propuesta', nombre: 'Propuesta' },
+  { id: 'negociacion', nombre: 'Negociación' }, { id: 'ganado', nombre: 'Ganado' }, { id: 'perdido', nombre: 'Perdido' },
+];
+const ABIERTAS = ['nuevo', 'contactado', 'propuesta', 'negociacion'];
+const MONEDAS = ['EUR', 'COP', 'USD'];
+const TIPOS_INTER = [
+  { id: 'llamada', nombre: 'Llamada', ic: 'telefono' }, { id: 'reunion', nombre: 'Reunión', ic: 'users' },
+  { id: 'whatsapp', nombre: 'WhatsApp', ic: 'chat' }, { id: 'correo', nombre: 'Correo', ic: 'correo' }, { id: 'nota', nombre: 'Nota', ic: 'note' },
+];
+const porId = (l) => Object.fromEntries(l.map(x => [x.id, x]));
+const PA = porId(PAISES), EV = porId(EMPRESAS_VDN), SE = porId(SECTORES), OG = porId(ORIGENES), TC = porId(TIPOS_CLI), ET = porId(ETAPAS);
+const TI = porId([...TIPOS_INTER, { id: 'sistema', nombre: 'Automático', ic: 'rayo' }, { id: 'portal', nombre: 'Portal del cliente', ic: 'mundo' }]);
+const VARIABLES = ['{nombre}', '{empresa}', '{proyecto}', '{enlace}', '{yo}', '{equipo}'];
+const PLANTILLAS_BASE = [
+  { id: 'base-primer', nombre: 'Primer contacto', canal: 'whatsapp', asunto: '', texto: 'Hola {nombre}, ¿cómo estás? Soy {yo}, de {equipo}. Vimos {empresa} y creemos que podemos ayudarte a conseguir más clientes con una web y unas redes que vendan. ¿Te viene bien una llamada de 15 minutos esta semana?' },
+  { id: 'base-propuesta', nombre: 'Seguimiento de propuesta', canal: 'ambos', asunto: 'Tu propuesta de {equipo}', texto: 'Hola {nombre}, ¿pudiste revisar la propuesta que te enviamos? Si tienes dudas, las resolvemos en una llamada corta. Quedo atento.\n\n{yo} · {equipo}' },
+  { id: 'base-revision', nombre: 'Proyecto listo para revisar', canal: 'ambos', asunto: '{proyecto} está listo para revisar', texto: 'Hola {nombre}, ya puedes revisar {proyecto}.\n\n{enlace}\n\nAhí puedes dejarnos comentarios o aprobar la versión. ¡Gracias!\n\n{yo} · {equipo}' },
+  { id: 'base-bienvenida', nombre: 'Bienvenida', canal: 'ambos', asunto: 'Bienvenido a {equipo}', texto: 'Hola {nombre}, gracias por confiar en {equipo}. Desde hoy {yo} es tu contacto directo. Te escribimos con los próximos pasos y quedamos atentos a lo que necesites.' },
+  { id: 'base-pago', nombre: 'Recordatorio de pago', canal: 'ambos', asunto: 'Pago pendiente de {proyecto}', texto: 'Hola {nombre}, te escribo para recordarte el pago pendiente de {proyecto}. Si ya lo hiciste, ignora este mensaje. ¡Gracias!\n\n{yo} · {equipo}' },
+];
+
+Object.assign(ICONOS, {
+  telefono: '<path d="M5.5 3.5h3.2l1.8 4.6-2.3 1.4a11 11 0 0 0 6.3 6.3l1.4-2.3 4.6 1.8v3.2a2 2 0 0 1-2.1 2A16.5 16.5 0 0 1 3.5 5.6a2 2 0 0 1 2-2.1z"/>',
+  chat: '<path d="M20.5 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.4a8.5 8.5 0 1 1 15.6-4.6z"/>',
+  correo: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.8 7.2l8.2 5.8 8.2-5.8"/>',
+  embudo: '<path d="M3.5 5h17l-6.5 7.6V19l-4 1.6v-8z"/>',
+  lapiz: '<path d="M4 20h4L19.4 8.6a2.1 2.1 0 0 0-4-4L4 16z"/><path d="M13.6 6.4l4 4"/>',
+  plantilla: '<rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  campana: '<path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 1.8h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  enlace: '<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  enviar: '<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5-7.5-4z"/>',
+  mundo: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  maletin: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/>',
+  estrella: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+  trofeo: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4M12 13v4M8.5 20.5h7M10 17h4"/>',
+  porcentaje: '<path d="M18.5 5.5l-13 13"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>',
+  moneda: '<circle cx="12" cy="12" r="9"/><path d="M14.8 9.3c-.5-.9-1.6-1.5-2.8-1.5-1.6 0-2.8.8-2.8 2.1s1.2 1.7 2.8 2.1 2.8 1 2.8 2.2-1.2 2.1-2.8 2.1c-1.3 0-2.4-.6-2.9-1.5M12 6v1.8M12 16.3V18"/>',
+});
+
+/* Estado del CRM (aparte de S, para que las dos versiones lo compartan tal cual). */
+const C = {
+  clientes: new Map(), interacciones: [], recordatorios: [], oportunidades: new Map(), plantillas: [],
+  listo: false, seccion: 'proyectos', cliente: null, ctab: 'resumen', detInter: null, unsubCli: null, volverA: null, rutaInicial: true,
+  filtro: { q: '', pais: '', empresa: '', sector: '', quien: null, kpi: null, orden: lsGet('vitrina.crmOrden', 'seguimiento') },
+  fv: { q: '', empresa: '', quien: null },
+  soloMios: lsGet('vitrina.soloMios', '0') === '1',
+  entro: { clientes: false, ventas: false },
+};
+/* Ganchos para la versión del hosting (portal del cliente, mensajes y correos). */
+const CRM_X = { portal: false, tabs: [], pintarTab: {}, init: null, avisos: () => 0, lateral: null, accionesMensaje: null, filaCliente: null, resolverEnlace: null, despuesPintar: null };
+
+/* ---------------------------------------------------------------- utilidades del CRM */
+function normTxt(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function soloDigitos(t) { return String(t || '').replace(/\D/g, ''); }
+function iniciales(t) {
+  const p = String(t || '').trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return '?';
+  return (p[0][0] + (p.length > 1 ? p[p.length - 1][0] : (p[0][1] || ''))).toUpperCase();
+}
+function colorEmpresa(e) { return e === 'brands' ? 'var(--st-revision)' : e === 'valley' ? 'var(--st-terminado)' : 'var(--st-progreso)'; }
+function avCli(c, cls = '') { return `<span class="av av-cli ${cls}" style="--m:${colorEmpresa(c && c.empresaVdn)}" aria-hidden="true">${esc(iniciales(c ? c.nombre : '?'))}</span>`; }
+function nombreCliente(id) { const c = C.clientes.get(id); return c ? c.nombre : 'un cliente'; }
+function primerNombre(c) { const t = String(c.contacto || '').trim(); return t ? t.split(/\s+/)[0] : c.nombre; }
+function equipoDe(c) { return (EV[c && c.empresaVdn] || EV.value).nombre; }
+function opciones(lista, actual, vacio) { return (vacio != null ? `<option value="">${esc(vacio)}</option>` : '') + lista.map(x => `<option value="${esc(x.id)}"${x.id === actual ? ' selected' : ''}>${esc(x.nombre)}</option>`).join(''); }
+const FMT_MON = {}, FMT_CORTO = {};
+function fmtDinero(v, mon) {
+  const m = MONEDAS.includes(mon) ? mon : 'EUR';
+  if (!FMT_MON[m]) { try { FMT_MON[m] = new Intl.NumberFormat(m === 'EUR' ? 'es-ES' : 'es-CO', { style: 'currency', currency: m, maximumFractionDigits: 0 }); } catch (e) { FMT_MON[m] = { format: (x) => Math.round(x).toLocaleString('es-CO') + ' ' + m }; } }
+  return FMT_MON[m].format(Number(v) || 0);
+}
+function fmtCorto(v, mon) {
+  const m = MONEDAS.includes(mon) ? mon : 'EUR';
+  if (Math.abs(v) < 100000) return fmtDinero(v, m);
+  if (!FMT_CORTO[m]) { try { FMT_CORTO[m] = new Intl.NumberFormat(m === 'EUR' ? 'es-ES' : 'es-CO', { style: 'currency', currency: m, notation: 'compact', maximumFractionDigits: 1 }); } catch (e) { FMT_CORTO[m] = FMT_MON[m]; } }
+  return FMT_CORTO[m].format(Number(v) || 0);
+}
+function sumas(lista) {
+  const m = new Map();
+  for (const o of lista) { const v = Number(o.valor) || 0; if (!v) continue; const mon = MONEDAS.includes(o.moneda) ? o.moneda : 'EUR'; m.set(mon, (m.get(mon) || 0) + v); }
+  return m;
+}
+function fmtSumas(m, corto) { return MONEDAS.filter(x => m.has(x)).map(x => corto ? fmtCorto(m.get(x), x) : fmtDinero(m.get(x), x)).join(' · '); }
+/* WhatsApp necesita el número con indicativo: 300 123 4567 en Colombia → 573001234567; 612 345 678 en España → 34612345678. */
+function waNumero(tel, pais) {
+  const crudo = String(tel || '').trim();
+  let d = soloDigitos(crudo);
+  if (!d) return '';
+  if (crudo.startsWith('+')) return d;
+  if (d.startsWith('00')) return d.slice(2);
+  const pref = (PA[pais] || PA.CO).pref;
+  if (pais === 'ES' && d.length === 9) return '34' + d;
+  if ((pais || 'CO') === 'CO' && d.length === 10) return '57' + d;
+  if (pref && d.startsWith(pref) && d.length >= pref.length + 8) return d;
+  return pref ? pref + d : d;
+}
+function correoValido(x) { return /^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:]{2,}$/.test(String(x || '').trim()); }
+function enlaceWa(c, texto) { const n = waNumero(c.telefono, c.pais); return n ? `https://wa.me/${n}${texto ? '?text=' + encodeURIComponent(texto) : ''}` : ''; }
+function enlaceTel(c) { const n = waNumero(c.telefono, c.pais); return n ? 'tel:+' + n : ''; }
+function enlaceMailto(para, asunto, texto) { return `mailto:${encodeURIComponent(para).replace(/%40/g, '@')}?subject=${encodeURIComponent(asunto || '')}&body=${encodeURIComponent(texto || '')}`; }
+function enlaceGmail(para, asunto, texto) { return 'https://mail.google.com/mail/?view=cm&fs=1&to=' + encodeURIComponent(para) + '&su=' + encodeURIComponent(asunto || '') + '&body=' + encodeURIComponent(texto || ''); }
+function enlaceOutlook(para, asunto, texto) { return 'https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(para) + '&subject=' + encodeURIComponent(asunto || '') + '&body=' + encodeURIComponent(texto || ''); }
+function ahoraLocal(ms = Date.now()) { const d = new Date(ms); return `${hoyISO(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function oportunidadesDe(cid) { return [...C.oportunidades.values()].filter(o => o.clienteId === cid); }
+function proyectosDe(cid) { return [...S.proyectos.values()].filter(p => p.clienteId === cid); }
+function momentoRec(r) {
+  const base = aFecha(r.fecha).getTime();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(r.hora || '');
+  return base + (m ? (Number(m[1]) * 60 + Number(m[2])) * 60000 : 86399000);
+}
+function estadoRec(r) {
+  if (r.hecho) return 'hecho';
+  const d = diasHasta(r.fecha);
+  if (d < 0) return 'vencido';
+  if (d === 0) return r.hora && momentoRec(r) < Date.now() ? 'vencido' : 'hoy';
+  return d <= 7 ? 'pronto' : 'luego';
+}
+function textoRec(r) {
+  if (r.hecho) return 'Hecho';
+  const d = diasHasta(r.fecha), h = r.hora ? ' · ' + r.hora : '';
+  if (d < 0) return `Vencido hace ${-d} ${d === -1 ? 'día' : 'días'}`;
+  if (d === 0) return (r.hora && momentoRec(r) < Date.now() ? 'Vencido hoy' : 'Hoy') + h;
+  if (d === 1) return 'Mañana' + h;
+  return fmtDia(r.fecha) + h;
+}
+function claseRec(r) { const e = estadoRec(r); return e === 'vencido' ? 'late' : e === 'hoy' ? 'soon' : ''; }
+function pendientesDe(cid) { return C.recordatorios.filter(r => r.clienteId === cid && !r.hecho).sort((a, b) => momentoRec(a) - momentoRec(b)); }
+function proxRec(cid) { return pendientesDe(cid)[0] || null; }
+function urgentes(soloMios) { return C.recordatorios.filter(r => !r.hecho && C.clientes.has(r.clienteId) && (!soloMios || r.encargado === S.yo) && ['vencido', 'hoy'].includes(estadoRec(r))); }
+function infoCierre(o) {
+  if (o.etapa === 'ganado') return o.cerradaEn ? { txt: 'Ganada ' + fmtDia(hoyISO(new Date(o.cerradaEn))), cls: '' } : null;
+  if (o.etapa === 'perdido') return o.motivo ? { txt: String(o.motivo).slice(0, 40), cls: '' } : null;
+  if (!o.cierre) return null;
+  const d = diasHasta(o.cierre);
+  if (d < 0) return { txt: `Cierre vencido hace ${-d} ${d === -1 ? 'día' : 'días'}`, cls: 'late' };
+  if (d === 0) return { txt: 'Cierra hoy', cls: 'soon' };
+  if (d <= 7) return { txt: `Cierra en ${d} ${d === 1 ? 'día' : 'días'}`, cls: 'soon' };
+  return { txt: 'Cierre ' + fmtDia(o.cierre), cls: '' };
+}
+function todasPlantillas() { return [...PLANTILLAS_BASE.map(p => Object.assign({ base: true }, p)), ...C.plantillas.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))]; }
+function rellenar(txt, ctx) {
+  return String(txt || '').replace(/\{(nombre|empresa|proyecto|enlace|yo|equipo)\}/g, (m, k) => (ctx[k] == null ? m : ctx[k])).replace(/\n{3,}/g, '\n\n');
+}
+
+/* ===== CRM · DATOS (versión del hosting: api.php y MySQL) ===== */
+const PREFIJO = { clientes: 'c', interacciones: 'i', recordatorios: 'r', oportunidades: 'o', plantillas: 'l' };
+function crmFilaLocal(col, f) {
+  for (const k of ['creado', 'actualizado', 'ultimoContacto', 'fecha', 'hechoEn', 'etapaDesde', 'cerradaEn']) if (k in f && f[k] != null && !(col === 'recordatorios' && k === 'fecha')) f[k] = aLocal(f[k]);
+  return f;
+}
+function crmAplicar(j) {
+  C.clientes = new Map((j.clientes || []).map(c => [c.id, crmFilaLocal('clientes', c)]));
+  C.interacciones = (j.interacciones || []).map(i => crmFilaLocal('interacciones', i));
+  C.recordatorios = (j.recordatorios || []).map(r => crmFilaLocal('recordatorios', r));
+  C.oportunidades = new Map((j.oportunidades || []).map(o => [o.id, crmFilaLocal('oportunidades', o)]));
+  C.plantillas = (j.plantillas || []).map(x => crmFilaLocal('plantillas', x));
+  C.noLeidos = new Map(Object.entries(j.noLeidos || {}).map(([k, v]) => [k, Number(v) || 0]));
+  C.correoActivo = !!(j.correo && j.correo.activo);
+  C.listo = true;
+  if (C.cliente && CRM._recargarCli) CRM._recargarCli();
+  if (!$('#mPlantillas').hidden) pintarPlantillas();
+  hostingTrasDatos();
+}
+function localMapa(col) { return col === 'clientes' ? C.clientes : col === 'oportunidades' ? C.oportunidades : null; }
+function localObtener(col, id) { const m = localMapa(col); if (m) return m.get(id); return Array.isArray(C[col]) ? C[col].find(x => x.id === id) : null; }
+function localPoner(col, fila) {
+  const m = localMapa(col);
+  if (m) m.set(fila.id, fila); else if (Array.isArray(C[col])) C[col].unshift(fila);
+  if (col === 'interacciones') {
+    if (C.cliente === fila.clienteId && C.detInter) C.detInter.unshift(fila);
+    const c = C.clientes.get(fila.clienteId);
+    if (c && fila.fecha > (Number(c.ultimoContacto) || 0)) c.ultimoContacto = fila.fecha;
+  }
+}
+function localQuitar(col, id) {
+  const m = localMapa(col);
+  if (m) m.delete(id); else if (Array.isArray(C[col])) C[col] = C[col].filter(x => x.id !== id);
+  if (col === 'interacciones' && C.detInter) C.detInter = C.detInter.filter(x => x.id !== id);
+}
+const CRM = {
+  _recargarCli: null,
+  historial(cid, cb) {
+    let vivo = true;
+    const cargar = async () => {
+      try {
+        const r = await api('crmCliente', { query: { id: cid } });
+        if (!vivo) return;
+        C.ficha = { id: cid, enlaces: (r.enlaces || []).map(e => Object.assign(e, { creado: aLocal(e.creado), ultimoUso: aLocal(e.ultimoUso), expira: aLocal(e.expira) })), visto: aLocal(r.visto), hilos: r.hilos || {} };
+        cb((r.interacciones || []).map(i => crmFilaLocal('interacciones', i)));
+      } catch (e) { if (vivo && !C.detInter) cb([]); }
+    };
+    CRM._recargarCli = cargar;
+    C.hiloPid = null; C.hilo = null;
+    cargar();
+    return () => { vivo = false; C.nuevoEnlace = null; if (CRM._recargarCli === cargar) CRM._recargarCli = null; };
+  },
+  async crear(col, datos) {
+    const id = nuevoId(PREFIJO[col] || 'x'), ahora = Date.now();
+    const fila = Object.assign({ id, creado: ahora, actualizado: ahora, creadoPor: S.yo }, datos);
+    if (col === 'interacciones') { fila.usuario = S.yo; fila.fecha = Number(datos.fecha) || ahora; }
+    localPoner(col, fila);
+    pintar();
+    const r = await guardar(() => api('crmGuardar', { datos: { col, id, nuevo: true, campos: datos } }));
+    if (!r) { localQuitar(col, id); pintar(); return null; }
+    return r.id || id;
+  },
+  async actualizar(col, id, campos) {
+    const f = localObtener(col, id);
+    if (f) { Object.assign(f, campos, { actualizado: Date.now() }); if (col === 'recordatorios' && 'hecho' in campos) { f.hechoEn = campos.hecho ? Date.now() : null; f.hechoPor = campos.hecho ? S.yo : null; } pintar(); }
+    return !!(await guardar(() => api('crmGuardar', { datos: { col, id, campos } })));
+  },
+  async borrar(col, id) { localQuitar(col, id); pintar(); return !!(await guardar(() => api('crmBorrar', { datos: { col, id } }))); },
+  registrar(datos) { return CRM.crear('interacciones', { clienteId: datos.clienteId, tipo: datos.tipo, texto: datos.texto, fecha: Number(datos.fecha) || Date.now() }).then(id => !!id); },
+  cambiarEtapa(oid, etapa) {
+    const o = C.oportunidades.get(oid);
+    if (!o || o.etapa === etapa || !ET[etapa]) return Promise.resolve(false);
+    const ahora = Date.now();
+    Object.assign(o, { etapa, etapaDesde: ahora, cerradaEn: etapa === 'ganado' || etapa === 'perdido' ? ahora : null, actualizado: ahora });
+    if (etapa === 'ganado') { const c = C.clientes.get(o.clienteId); if (c) c.tipo = 'cliente'; }
+    pintar();
+    return guardar(() => api('crmGuardar', { datos: { col: 'oportunidades', id: oid, campos: { etapa } } })).then(r => !!r);
+  },
+  borrarCliente(cid) { C.clientes.delete(cid); pintar(); return guardar(() => api('crmBorrar', { datos: { col: 'clientes', id: cid } })).then(r => !!r); },
+};
+/* ===== CRM · FIN DATOS ===== */
+
+/* ---------------------------------------------------------------- secciones y rutas */
+const SECCIONES = { proyectos: '#tablero', clientes: '#crm', ventas: '#ventas' };
+function mainDe(sec) { return $(SECCIONES[sec] || '#tablero'); }
+function partesSeccion(sec = C.seccion) {
+  if (sec === 'clientes') return [$('#crm .crm-head'), $('#crmKpis'), $('#crm .toolbar'), $('#crmLista'), $('#crmLateral')].filter(Boolean);
+  if (sec === 'ventas') return [$('#ventas .crm-head'), $('#ventasKpis'), $('#ventas .toolbar'), $('#ventasTablero')].filter(Boolean);
+  return [$('#hero'), $('#estados'), $('#principal .toolbar'), $('#vistaProyectos'), $('#lateral')].filter(Boolean);
+}
+function seccionVisible(sec) { return C.seccion === sec && !S.detalle && !loginVisible() && !mainDe(sec).classList.contains('retirado'); }
+function animaCrm(sec) { return C.entro[sec] && !C.pintandoSeccion && seccionVisible(sec); }
+function hashDe(sec) { return sec === 'proyectos' ? '' : sec; }
+function irRuta(h) { if (location.hash.slice(1) === h) aplicarRuta(); else location.hash = h; }
+/* Las rutas son nombres simples: #clientes, #ventas, #cliente-<id> y #proyecto-<id>. */
+function crmRuta(h) {
+  const m = /^cliente-([A-Za-z0-9]+)$/.exec(h);
+  let sec = h === 'clientes' || h === 'ventas' ? h : (m ? C.seccion : 'proyectos');
+  if (m && C.rutaInicial && C.seccion === 'proyectos') sec = 'clientes';
+  const inicial = C.rutaInicial;
+  C.rutaInicial = false;
+  irSeccion(sec, inicial);
+  if (m) {
+    if (C.clientes.has(m[1])) { C.espera = null; abrirCliente(m[1]); }
+    else if (C.espera && C.espera.id === m[1] && Date.now() - C.espera.t < 8000) { /* llega con la siguiente actualización */ }
+    else if (C.listo) location.hash = hashDe(C.seccion);
+  } else if (C.cliente) cerrarCliente(true);
+}
+function irSeccion(sec, sinAnimar) {
+  if (!SECCIONES[sec]) sec = 'proyectos';
+  if (C.seccion === sec) { pintarNav(); return false; }
+  const antes = C.seccion, viejo = mainDe(antes), nuevo = mainDe(sec);
+  const anima = !sinAnimar && !reducido() && !S.detalle && !loginVisible() && !viejo.hidden && !viejo.classList.contains('retirado');
+  if (anima) salidaSeccion(antes);
+  C.seccion = sec;
+  clearTimeout(ANIM.retiro);
+  partesSeccion(antes).forEach(detener);
+  viejo.hidden = true; viejo.classList.remove('retirado');
+  nuevo.hidden = false; nuevo.classList.remove('retirado');
+  if (anima && window.scrollY > 0) window.scrollTo({ top: 0 });
+  pintarNav(true);
+  C.pintandoSeccion = true;
+  try { pintarTodo(); } finally { C.pintandoSeccion = false; }
+  if (!S.detalle && !loginVisible() && !sinAnimar) entradaSeccion(sec, anima ? 0.1 : 0);
+  return true;
+}
+/* Lo que sale se copia en la capa fija y se difumina en orden; lo nuevo entra en cascada encima (se solapan). */
+function salidaSeccion(sec) {
+  const capa = $('#capaFantasma'); if (!capa) return;
+  partesSeccion(sec).filter(p => p.offsetParent !== null).forEach((p, i) => {
+    const r = p.getBoundingClientRect();
+    if (!r.width || !r.height || r.bottom < 0 || r.top > innerHeight) return;
+    const g = p.cloneNode(true);
+    g.removeAttribute('id'); g.removeAttribute('data-k');
+    g.querySelectorAll('[id], [data-k]').forEach(x => { x.removeAttribute('id'); x.removeAttribute('data-k'); });
+    g.setAttribute('aria-hidden', 'true'); g.classList.add('fantasma');
+    Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0', pointerEvents: 'none', overflow: 'hidden' });
+    capa.appendChild(g);
+    MOV.salida(g, i * CASCADA.salida, () => g.remove());
+    setTimeout(() => g.remove(), 900);
+  });
+}
+function entradaSeccion(sec, delay = 0) {
+  if (sec === 'proyectos') {
+    if (!ANIM.listo) { entradaInicial(); return; }
+    partesSeccion('proyectos').forEach((el, i) => {
+      if (el.id === 'vistaProyectos') entradaVista(el, delay + 0.2);
+      else if (el.id === 'lateral') MOV.gelatina(el, delay);
+      else MOV.cardIn(el, delay + i * CASCADA.tarjetas);
+    });
+    $$('#estados .kpi-n').forEach((n, i) => contar(n, +n.dataset.num, { desde: 0, delay: delay + 0.15 + i * CASCADA.tarjetas }));
+    requestAnimationFrame(() => moverIndicador($('#segVista'), $('#segVista [aria-pressed="true"]'), false));
+    return;
+  }
+  C.entro[sec] = true;
+  const pre = sec === 'clientes' ? '#crm' : '#ventas';
+  MOV.cardIn($(pre + ' .crm-head'), delay, $$(pre + ' .crm-head-tx > *, ' + pre + ' .crm-head .row > *'), 0.1, CASCADA.interior);
+  $$((sec === 'clientes' ? '#crmKpis' : '#ventasKpis') + ' .kpi').forEach((k, i) => {
+    const d = delay + 0.1 + i * CASCADA.tarjetas;
+    MOV.cardIn(k, d, ['.kpi-ic', '.kpi-l', '.kpi-n', '.kpi-d'].map(x => k.querySelector(x)).filter(Boolean), 0.13, CASCADA.interior);
+    const n = k.querySelector('.kpi-n'); if (n && n.dataset.num) contar(n, +n.dataset.num, { desde: 0, delay: d + 0.08 });
+  });
+  MOV.blurIn($(pre + ' .toolbar'), delay + 0.3);
+  if (sec === 'clientes') {
+    const filas = $$('#crmLista .cli, #crmLista .empty-big, #crmLista .empty-small');
+    filas.slice(0, 14).forEach((el, i) => MOV.fila(el, delay + 0.36 + i * CASCADA.filas));
+    const cab = $('#crmLista .cli-cab'); if (cab) MOV.blurInSm(cab, delay + 0.34);
+    const lat = $('#crmLateral');
+    MOV.gelatina(lat, delay);
+    $$('#crmLateral .sec > h2, #crmLateral .seg, #crmLateral .plist > li').forEach((el, i) => MOV.blurInSm(el, delay + 0.1 + Math.min(i, 14) * CASCADA.nav));
+    requestAnimationFrame(() => moverIndicador($('#segMios'), $('#segMios [aria-pressed="true"]'), false));
+  } else {
+    const cont = $('#ventasTablero');
+    if (cont.querySelector('.col')) entradaVista(cont, delay + 0.36); else Array.from(cont.children).forEach((x, i) => MOV.blurIn(x, delay + 0.36 + i * CASCADA.tarjetas));
+  }
+}
+function pintarNav(animarlo) {
+  const nav = $('#navSec'); if (!nav) return;
+  const ver = !!S.yo && !S.sinDb;
+  if (nav.hidden === ver) nav.hidden = !ver;
+  $$('#navSec [data-seccion]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.seccion === C.seccion)));
+  if (ver) moverIndicador(nav, $(`#navSec [data-seccion="${C.seccion}"]`), animarlo !== false && !reducido());
+  const n = urgentes(true).length + (CRM_X.avisos() || 0);
+  const nb = $('#nbClientes');
+  if (nb) { nb.hidden = !n; if (n) ponerTexto(nb, String(n > 99 ? '99+' : n)); nb.title = n ? `${n} ${n === 1 ? 'aviso' : 'avisos'}: seguimientos para hoy o vencidos${CRM_X.portal ? ' y mensajes de clientes' : ''}` : ''; }
+}
+function pintarCrm() {
+  pintarNav(false);
+  if (C.seccion === 'clientes') pintarClientes();
+  if (C.seccion === 'ventas') pintarVentas();
+  if ((C.seccion === 'clientes' || C.seccion === 'ventas') && !C.pintandoSeccion && !C.entro[C.seccion] && seccionVisible(C.seccion) && (C.listo || S.sinDb)) entradaSeccion(C.seccion);
+  if (C.cliente) pintarCliente();
+  if (CRM_X.despuesPintar) CRM_X.despuesPintar();
+}
+
+/* ---------------------------------------------------------------- Clientes */
+function clientesFiltrados() {
+  const f = C.filtro, q = normTxt(f.q.trim()), qd = soloDigitos(f.q);
+  let lista = [...C.clientes.values()];
+  if (f.pais) lista = lista.filter(c => (c.pais || 'CO') === f.pais);
+  if (f.empresa) lista = lista.filter(c => (c.empresaVdn || 'value') === f.empresa);
+  if (f.sector) lista = lista.filter(c => c.sector === f.sector);
+  if (f.quien) lista = lista.filter(c => c.encargado === f.quien);
+  if (f.kpi === 'prospecto' || f.kpi === 'cliente') lista = lista.filter(c => (c.tipo || 'prospecto') === f.kpi);
+  if (f.kpi === 'contactados') { const desde = Date.now() - 7 * 86400000; lista = lista.filter(c => (Number(c.ultimoContacto) || 0) >= desde); }
+  if (f.kpi === 'seguimientos') lista = lista.filter(c => { const r = proxRec(c.id); return r && ['vencido', 'hoy'].includes(estadoRec(r)); });
+  if (q) lista = lista.filter(c => normTxt([c.nombre, c.contacto, c.correo, c.ciudad, c.web, c.notas].join(' ')).includes(q) || (qd.length >= 4 && soloDigitos(c.telefono).includes(qd)));
+  const prox = (c) => { const r = proxRec(c.id); return r ? momentoRec(r) : Infinity; };
+  const orden = {
+    seguimiento: (a, b) => prox(a) - prox(b) || (b.actualizado || 0) - (a.actualizado || 0),
+    reciente: (a, b) => (b.actualizado || 0) - (a.actualizado || 0),
+    contacto: (a, b) => (Number(b.ultimoContacto) || 0) - (Number(a.ultimoContacto) || 0),
+    nombre: (a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'),
+  }[f.orden] || ((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  return lista.sort(orden);
+}
+function kpiHtml(k) {
+  const tag = k.filtro ? 'button' : 'div';
+  const fmt = k.fmt === 'pct' ? `${Math.round(k.n)} %` : Math.round(k.n).toLocaleString('es-CO');
+  const anillo = k.pct != null ? `<svg class="kpi-ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="pista" cx="18" cy="18" r="15.9155" pathLength="100"></circle><circle class="valor" cx="18" cy="18" r="15.9155" pathLength="100" stroke-dasharray="${k.pct} 100" data-pct="${k.pct}" opacity="${k.pct ? 1 : 0}"></circle></svg>` : '';
+  return `<${tag}${k.filtro ? ' type="button"' : ''} class="kpi${k.filtro ? '' : ' kpi-est'}" style="--c:${k.color}" data-k="kpi-${k.id}"${k.filtro ? ` data-filtro-cli="${k.id}" aria-pressed="${C.filtro.kpi === k.id}" title="${esc(k.titulo || '')}"` : ''}>
+    <span class="kpi-ic">${ic(k.icono)}</span>${anillo}
+    <span class="kpi-l">${esc(k.nombre)}</span>
+    <span class="kpi-n" data-num="${Math.round(k.n)}"${k.fmt ? ` data-fmt="${k.fmt}"` : ''}>${fmt}</span>
+    <span class="kpi-d${k.sube ? ' sube' : ''}">${k.sube ? ic('arriba') : ''}${esc(k.delta)}</span>
+  </${tag}>`;
+}
+function kpisClientes() {
+  const todos = [...C.clientes.values()], semana = Date.now() - 7 * 86400000;
+  const prospectos = todos.filter(c => (c.tipo || 'prospecto') === 'prospecto');
+  const clientes = todos.filter(c => c.tipo === 'cliente');
+  const nuevos = prospectos.filter(c => (c.creado || 0) >= semana).length;
+  const conProy = clientes.filter(c => proyectosDe(c.id).some(p => p.estado !== 'terminado')).length;
+  const contactos = C.interacciones.filter(i => i.tipo !== 'sistema' && (i.fecha || 0) >= semana && C.clientes.has(i.clienteId));
+  const distintos = new Set(contactos.map(i => i.clienteId)).size;
+  const urg = urgentes(false), venc = urg.filter(r => estadoRec(r) === 'vencido').length;
+  const total = todos.length || 1;
+  return [
+    { id: 'prospecto', nombre: 'Prospectos', icono: 'estrella', color: 'var(--st-progreso)', n: prospectos.length, pct: Math.round(prospectos.length / total * 100), filtro: true, titulo: 'Ver solo prospectos', sube: nuevos > 0, delta: nuevos ? `${nuevos} ${nuevos === 1 ? 'nuevo' : 'nuevos'} esta semana` : (todos.length ? `de ${todos.length} en total` : 'Aún no hay clientes') },
+    { id: 'cliente', nombre: 'Clientes', icono: 'maletin', color: 'var(--st-terminado)', n: clientes.length, pct: Math.round(clientes.length / total * 100), filtro: true, titulo: 'Ver solo clientes', delta: conProy ? `${conProy} con proyectos en curso` : 'Sin proyectos en curso' },
+    { id: 'contactados', nombre: 'Contactos esta semana', icono: 'chat', color: 'var(--st-revision)', n: contactos.length, filtro: true, titulo: 'Ver a quién se contactó esta semana', delta: distintos ? `con ${distintos} ${distintos === 1 ? 'cliente' : 'clientes'}` : 'Nadie contactado todavía' },
+    { id: 'seguimientos', nombre: 'Seguimientos para hoy', icono: 'campana', color: venc ? 'var(--danger)' : 'var(--st-ajustes)', n: urg.length, filtro: true, titulo: 'Ver clientes con seguimiento para hoy o vencido', delta: venc ? `${venc} ${venc === 1 ? 'vencido' : 'vencidos'}` : (urg.length ? 'Todos son de hoy' : 'Todo al día') },
+  ];
+}
+function resumenClientes() {
+  if (!C.listo && !S.sinDb) return 'Cargando clientes…';
+  if (!C.clientes.size) return 'Guarda aquí a tus prospectos y clientes de Colombia y España: datos, llamadas, reuniones, seguimientos y lo que se les vende.';
+  const mios = urgentes(true).length, abiertas = [...C.oportunidades.values()].filter(o => ABIERTAS.includes(o.etapa));
+  const partes = [];
+  if (mios) partes.push(`tienes <b>${mios} ${mios === 1 ? 'seguimiento' : 'seguimientos'}</b> para hoy`);
+  if (abiertas.length) partes.push(`hay <b>${abiertas.length} ${abiertas.length === 1 ? 'oportunidad abierta' : 'oportunidades abiertas'}</b>${sumas(abiertas).size ? ' por ' + esc(fmtSumas(sumas(abiertas), true)) : ''}`);
+  const t = partes.length ? partes.join(' y ') + '.' : 'Todo al día con los clientes.';
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function filaCliente(c) {
+  const tipo = TC[c.tipo] || TC.prospecto, p = PA[c.pais] || PA.CO, r = proxRec(c.id);
+  const sm = fmtSumas(sumas(oportunidadesDe(c.id).filter(o => ABIERTAS.includes(o.etapa))), true);
+  const extra = CRM_X.filaCliente ? CRM_X.filaCliente(c) : '';
+  const sub = [c.contacto, (SE[c.sector] || {}).nombre].filter(Boolean).join(' · ') || equipoDe(c);
+  return `<article class="cli" data-k="cli-${esc(c.id)}" data-abrir-cliente="${esc(c.id)}" tabindex="0" aria-label="${esc(c.nombre)}">${extra}
+    <div class="cli-n">${avCli(c)}<span><b>${esc(c.nombre)}</b><span class="sub">${esc(sub)}</span></span></div>
+    <span class="pill tipo-${tipo.id}"><span class="dot"></span>${esc(tipo.nombre)}</span>
+    <span class="lugar">${p.bandera} ${esc(c.ciudad || p.nombre)}</span>
+    <span class="enc" title="${esc(c.encargado ? 'Encargado: ' + nombre(c.encargado) : 'Sin encargado')}">${av(c.encargado, 'av-sm')}</span>
+    <span class="cuando">${c.ultimoContacto ? esc(fmtRel(Number(c.ultimoContacto))) : 'Sin contacto'}</span>
+    <span class="seguir">${r ? `<span class="tag ${claseRec(r)}" title="${esc(r.texto)}">${ic('campana')}${esc(textoRec(r))}</span>` : '<span class="muted" style="font-size:12px">Sin seguimiento</span>'}</span>
+    <span class="valor${sm ? '' : ' vacio'}">${esc(sm || '—')}</span>
+  </article>`;
+}
+function vacioGrande(k, icono, color, titulo, texto, boton) {
+  return `<div class="empty-big" data-k="${k}"><span class="sq" style="--c:${color}">${ic(icono)}</span><h3>${esc(titulo)}</h3><p>${esc(texto)}</p>${boton || ''}</div>`;
+}
+function pintarClientes() {
+  const s = $('#crmS'), txt = resumenClientes();
+  if (s._html !== txt) { const habia = s._html != null; s._html = txt; s.innerHTML = txt; if (habia && animaCrm('clientes')) MOV.cruce(s); }
+  $$('#crm [data-accion="nuevo-cliente"]').forEach(b => { b.hidden = !S.puedeEscribir; });
+  morph($('#crmKpis'), !C.listo && !S.sinDb ? [0, 1, 2, 3].map(i => `<div class="kpi-skel" data-k="ckpi-ph-${i}" aria-hidden="true"></div>`).join('') : kpisClientes().map(kpiHtml).join(''), { animar: animaCrm('clientes') });
+  morph($('#crmQuien'), MIEMBROS.map(m => `<button type="button" data-filtro-cq="${m.id}" aria-pressed="${C.filtro.quien === m.id}" title="Solo clientes de ${esc(m.nombre)}" aria-label="Solo clientes de ${esc(m.nombre)}" style="--m:${m.color}">${av(m.id)}</button>`).join(''), { animar: false });
+  const lista = clientesFiltrados();
+  let html;
+  if (!C.listo && !S.sinDb) html = '<div class="skel" data-k="cli-skel" aria-label="Cargando clientes"></div>';
+  else if (!C.clientes.size) html = vacioGrande('cli-vacio', 'users', 'var(--st-progreso)', 'Aún no hay clientes', 'Agrega el primero: sus datos de contacto, de dónde llegó y quién lo atiende. Después registra llamadas, reuniones y seguimientos.', S.puedeEscribir ? `<button type="button" class="btn btn-ink" data-accion="nuevo-cliente">${ic('plus')}Agregar el primer cliente</button>` : '');
+  else if (!lista.length) html = '<p class="empty-small" data-k="cli-nada">Ningún cliente coincide con el filtro.</p>';
+  else html = `<div class="cli-lista" data-k="cli-lista"><div class="cli-cab" data-k="cli-cab" aria-hidden="true"><span>Cliente</span><span>Tipo</span><span>Lugar</span><span></span><span>Último contacto</span><span>Seguimiento</span><span class="der">En juego</span></div>${lista.map(filaCliente).join('')}</div>`;
+  const cont = $('#crmLista');
+  if (cont.querySelector('.skel') && !html.includes('cli-skel')) cont.innerHTML = '';
+  morph(cont, html, { animar: animaCrm('clientes'), alEntrar: (el, i) => MOV.fila(el, i * CASCADA.filas) });
+  pintarLateralCrm();
+}
+function liRec(r) {
+  const c = C.clientes.get(r.clienteId);
+  return `<li class="rec-li" data-k="rec-${esc(r.id)}" data-abrir-cliente="${esc(r.clienteId)}"><input type="checkbox" data-rec-hecho="${esc(r.id)}" aria-label="Marcar «${esc(r.texto)}» como hecho"${S.puedeEscribir ? '' : ' disabled'}><span class="tx"><b>${esc(r.texto)}</b><br><span class="sub">${esc(c ? c.nombre : '')} · <span class="${claseRec(r)}">${esc(textoRec(r))}</span></span></span>${av(r.encargado, 'av-sm')}</li>`;
+}
+function liInter(i) {
+  const t = TI[i.tipo] || TI.nota;
+  return `<li data-k="ci-${esc(i.id)}" data-abrir-cliente="${esc(i.clienteId)}"><span class="sq ti-${esc(i.tipo)}">${ic(t.ic)}</span><span class="tx"><b>${esc(nombreCliente(i.clienteId))}</b> · ${esc(t.nombre)}<br><span class="sub">${esc(String(i.texto || '').slice(0, 70))}${String(i.texto || '').length > 70 ? '…' : ''}</span></span><span class="r">${esc(fmtRel(i.fecha))}</span></li>`;
+}
+function pintarLateralCrm() {
+  const pend = C.recordatorios.filter(r => !r.hecho && C.clientes.has(r.clienteId) && (!C.soloMios || r.encargado === S.yo)).sort((a, b) => momentoRec(a) - momentoRec(b));
+  const ver = pend.filter(r => estadoRec(r) !== 'luego').slice(0, 14);
+  const urg = pend.filter(r => ['vencido', 'hoy'].includes(estadoRec(r))).length;
+  const anima = animaCrm('clientes');
+  ponerTexto($('#crmRecN'), String(urg));
+  $$('#segMios [data-mios]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.mios === '1') === C.soloMios)));
+  moverIndicador($('#segMios'), $('#segMios [aria-pressed="true"]'), anima);
+  morph($('#crmRecs'), ver.map(liRec).join('') || `<li class="vacio" data-k="rec-0">${pend.length ? 'Nada pendiente para esta semana.' : 'Sin seguimientos pendientes.'}</li>`, { animar: anima, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+  const recientes = C.interacciones.filter(i => i.tipo !== 'sistema' && C.clientes.has(i.clienteId)).slice(0, 8);
+  morph($('#crmRecientes'), recientes.map(liInter).join('') || '<li class="vacio" data-k="ci-0">Aquí aparecen las llamadas, reuniones y mensajes con clientes.</li>', { animar: anima, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+  if (CRM_X.lateral) CRM_X.lateral(anima);
+}
+
+/* ---------------------------------------------------------------- Ventas */
+function oportunidadesFiltradas() {
+  const f = C.fv, q = normTxt(f.q.trim());
+  return [...C.oportunidades.values()]
+    .filter(o => !f.empresa || (o.empresaVdn || 'value') === f.empresa)
+    .filter(o => !f.quien || o.encargado === f.quien)
+    .filter(o => !q || normTxt([o.titulo, nombreCliente(o.clienteId), o.notas].join(' ')).includes(q));
+}
+function kpisVentas() {
+  const todas = [...C.oportunidades.values()];
+  const abiertas = todas.filter(o => ABIERTAS.includes(o.etapa || 'nuevo'));
+  const ini = new Date(); ini.setDate(1); ini.setHours(0, 0, 0, 0);
+  const ganadasMes = todas.filter(o => o.etapa === 'ganado' && (o.cerradaEn || 0) >= ini.getTime());
+  const hace90 = Date.now() - 90 * 86400000;
+  const g90 = todas.filter(o => o.etapa === 'ganado' && (o.cerradaEn || 0) >= hace90).length, p90 = todas.filter(o => o.etapa === 'perdido' && (o.cerradaEn || 0) >= hace90).length;
+  const tasa = g90 + p90 ? Math.round(g90 / (g90 + p90) * 100) : 0;
+  const proximas = abiertas.filter(o => o.cierre && diasHasta(o.cierre) >= 0 && diasHasta(o.cierre) <= 30);
+  const vencidas = abiertas.filter(o => o.cierre && diasHasta(o.cierre) < 0).length;
+  return [
+    { id: 'abiertas', nombre: 'Oportunidades abiertas', icono: 'embudo', color: 'var(--st-progreso)', n: abiertas.length, delta: fmtSumas(sumas(abiertas), true) || 'Sin valor estimado' },
+    { id: 'ganadas', nombre: 'Ganadas este mes', icono: 'trofeo', color: 'var(--st-terminado)', n: ganadasMes.length, sube: ganadasMes.length > 0, delta: fmtSumas(sumas(ganadasMes), true) || 'Ninguna todavía' },
+    { id: 'tasa', nombre: 'Tasa de cierre · 90 días', icono: 'porcentaje', color: 'var(--st-revision)', n: tasa, fmt: 'pct', pct: tasa, delta: g90 + p90 ? `${g90} ganadas de ${g90 + p90} cerradas` : 'Aún no hay cierres' },
+    { id: 'proximas', nombre: 'Cierres en 30 días', icono: 'calendario', color: vencidas ? 'var(--danger)' : 'var(--st-ajustes)', n: proximas.length, delta: vencidas ? `${vencidas} con fecha vencida` : (proximas.length ? fmtSumas(sumas(proximas), true) || 'Sin valor estimado' : 'Nada cierra pronto') },
+  ];
+}
+function resumenVentas() {
+  if (!C.listo && !S.sinDb) return 'Cargando oportunidades…';
+  if (!C.oportunidades.size) return 'Lleva cada venta de nuevo a ganado: arrastra las tarjetas entre etapas y mira cuánto hay en juego en euros y en pesos.';
+  const ab = [...C.oportunidades.values()].filter(o => ABIERTAS.includes(o.etapa || 'nuevo'));
+  const mias = S.yo ? ab.filter(o => o.encargado === S.yo).length : 0;
+  let t = ab.length ? `Hay <b>${ab.length} ${ab.length === 1 ? 'oportunidad abierta' : 'oportunidades abiertas'}</b>${sumas(ab).size ? ' por <b>' + esc(fmtSumas(sumas(ab))) + '</b>' : ''}.` : 'No hay oportunidades abiertas.';
+  if (mias) t += ` Tú llevas <b>${mias}</b>.`;
+  return t;
+}
+function tarjetaOport(o) {
+  const c = C.clientes.get(o.clienteId), v = Number(o.valor) || 0, ci = infoCierre(o);
+  return `<article class="card deal et-${esc(o.etapa || 'nuevo')}" data-k="deal-${esc(o.id)}" data-oport="${esc(o.id)}"${S.puedeEscribir ? ' draggable="true"' : ''} tabindex="0" aria-label="${esc(o.titulo || 'Oportunidad')}">
+    <div class="card-top"><h4 class="card-t">${esc(o.titulo || 'Sin título')}</h4><span class="empresa">${esc(equipoDe(o).replace('VDN ', ''))}</span></div>
+    <div class="deal-cli">${avCli(c, 'av-sm')}<span>${esc(c ? c.nombre : 'Cliente eliminado')}</span></div>
+    <div class="deal-v${v ? '' : ' vacio'}">${v ? esc(fmtDinero(v, o.moneda)) : 'Sin valor'}</div>
+    <div class="meta"><span>${av(o.encargado, 'av-sm')}${esc(o.encargado ? nombre(o.encargado) : 'Sin encargado')}</span>${ci ? `<span class="tag ${ci.cls}">${esc(ci.txt)}</span>` : ''}</div>
+  </article>`;
+}
+function pintarVentas() {
+  const s = $('#ventasS'), txt = resumenVentas();
+  if (s._html !== txt) { const habia = s._html != null; s._html = txt; s.innerHTML = txt; if (habia && animaCrm('ventas')) MOV.cruce(s); }
+  $$('#ventas [data-accion="nueva-oport"]').forEach(b => { b.hidden = !S.puedeEscribir; });
+  morph($('#ventasKpis'), !C.listo && !S.sinDb ? [0, 1, 2, 3].map(i => `<div class="kpi-skel" data-k="vkpi-ph-${i}" aria-hidden="true"></div>`).join('') : kpisVentas().map(kpiHtml).join(''), { animar: animaCrm('ventas') });
+  morph($('#ventasQuien'), MIEMBROS.map(m => `<button type="button" data-filtro-vq="${m.id}" aria-pressed="${C.fv.quien === m.id}" title="Solo oportunidades de ${esc(m.nombre)}" aria-label="Solo oportunidades de ${esc(m.nombre)}" style="--m:${m.color}">${av(m.id)}</button>`).join(''), { animar: false });
+  const lista = oportunidadesFiltradas();
+  let html;
+  if (!C.listo && !S.sinDb) html = '<div class="skel" data-k="v-skel" aria-label="Cargando oportunidades"></div>';
+  else if (!C.oportunidades.size) html = vacioGrande('v-vacio', 'embudo', 'var(--st-revision)', 'Aún no hay oportunidades', C.clientes.size ? 'Crea una por cada venta en curso: qué se le vende, cuánto vale y cuándo esperas cerrarla.' : 'Primero agrega un cliente. Después crea una oportunidad por cada venta en curso.', S.puedeEscribir ? `<button type="button" class="btn btn-ink" data-accion="${C.clientes.size ? 'nueva-oport' : 'nuevo-cliente'}">${ic('plus')}${C.clientes.size ? 'Crear la primera oportunidad' : 'Agregar un cliente'}</button>` : '');
+  else html = `<div class="board-scroll" data-k="v-scroll"><div class="board" style="--cols:${ETAPAS.length}">${ETAPAS.map(e => {
+    const items = lista.filter(o => (o.etapa || 'nuevo') === e.id).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+    const sm = fmtSumas(sumas(items), true);
+    return `<section class="col et-${e.id}" data-k="vcol-${e.id}" aria-label="${esc(e.nombre)}"><header class="col-h dos"><span class="dot"></span><h3>${esc(e.nombre)}</h3><span class="count" data-pop>${items.length}</span><span class="sumas">${esc(sm || ' ')}</span></header><div class="col-b" data-soltar-etapa="${e.id}">${items.map(tarjetaOport).join('') || `<p class="col-empty" data-k="vvacio-${e.id}">Nada aquí</p>`}</div></section>`;
+  }).join('')}</div></div>`;
+  const cont = $('#ventasTablero');
+  if (cont.querySelector('.skel') && !html.includes('v-skel')) cont.innerHTML = '';
+  morph(cont, html, { animar: animaCrm('ventas'), alEntrar: entrarElemento });
+}
+function moverOport(id, etapa) {
+  const o = C.oportunidades.get(id);
+  if (!o || o.etapa === etapa) return;
+  CRM.cambiarEtapa(id, etapa).then((ok) => {
+    if (!ok) return;
+    if (etapa === 'ganado') toast(`¡Ganada! «${o.titulo}»${C.clientes.get(o.clienteId) ? ' · ' + nombreCliente(o.clienteId) + ' ya es cliente.' : ''}`);
+    else if (etapa === 'perdido') toast('Se movió a Perdido. Abre la tarjeta para anotar el motivo.');
+  });
+}
+
+/* ---------------------------------------------------------------- Ficha del cliente (cajón) */
+const TABS_CLIENTE = [{ id: 'resumen', nombre: 'Resumen' }, { id: 'historial', nombre: 'Historial' }, { id: 'ventas', nombre: 'Ventas' }, { id: 'proyectos', nombre: 'Proyectos' }];
+function tabsCliente() { return TABS_CLIENTE.concat(CRM_X.tabs || []); }
+function irACliente(id, desde) { if (desde) C.volverA = desde; irRuta('cliente-' + id); }
+function abrirCliente(id) {
+  const c = C.clientes.get(id); if (!c) return;
+  const el = $('#dCliente');
+  const abierto = !el.hidden && !el._cerrando;
+  if (C.cliente === id && abierto) { pintarCliente(); return; }
+  const otro = abierto && C.cliente && C.cliente !== id;
+  C.cliente = id; C.detInter = null;
+  if (C.unsubCli) C.unsubCli();
+  C.unsubCli = CRM.historial(id, (lista) => { if (C.cliente === id) { C.detInter = lista; pintarPanelCliente(); } });
+  if (!tabsCliente().some(t => t.id === C.ctab)) C.ctab = 'resumen';
+  clearTimeout(el._cierre); el._cerrando = false; el.style.pointerEvents = '';
+  el.hidden = false; document.body.classList.add('con-cajon');
+  limpiarPanelCliente();
+  pintarCliente(true);
+  if (otro) { MOV.cruce($('#dCliente .cajon-panel')); }
+  else animarCajon(true);
+  setTimeout(() => { if (C.cliente === id && !el.contains(document.activeElement)) { const b = el.querySelector('[data-cerrar-cliente].btn'); if (b) b.focus({ preventScroll: true }); } }, 60);
+}
+function cerrarCliente(desdeRuta) {
+  if (!C.cliente) return;
+  C.cliente = null; C.detInter = null;
+  if (C.unsubCli) { C.unsubCli(); C.unsubCli = null; }
+  document.body.classList.remove('con-cajon');
+  animarCajon(false);
+  if (!desdeRuta) {
+    const volver = C.volverA; C.volverA = null;
+    if (volver && volver !== location.hash) location.hash = volver.slice(1);
+    else if (/^#cliente-/.test(location.hash)) location.hash = hashDe(C.seccion);
+  }
+}
+function animarCajon(abrir) {
+  const el = $('#dCliente'), velo = el.querySelector('.cajon-velo'), panel = el.querySelector('.cajon-panel');
+  detener(velo); detener(panel);
+  if (abrir) {
+    MOV.fundir(velo, 0, 1, 0.22);
+    animar(panel, { x: 56, opacity: 0, blur: 8 }, { x: 0, opacity: 1, blur: 0 }, { por: { transform: { resorte: RESORTE.suave, tol: 0.003 }, opacity: { dur: 0.22 }, filter: { dur: 0.3 } } });
+    cascada($$('#dCliente .dc-head > *, #dCliente .dc-acciones > *'), MOV.blurInSm, 0.08, 0.03);
+    MOV.blurInSm($('#dcTabs'), 0.16);
+    cascada($$('#dcPanel > div > *').slice(0, 10), MOV.blurInSm, 0.22, CASCADA.items);
+    requestAnimationFrame(() => moverIndicador($('#dcTabs'), $('#dcTabs [aria-selected="true"]'), false));
+    return;
+  }
+  el._cerrando = true; el.style.pointerEvents = 'none';
+  const listo = () => { if (!el._cerrando) return; el._cerrando = false; el.hidden = true; el.style.pointerEvents = ''; detener(velo); detener(panel); };
+  animar(panel, { x: 0, opacity: 1, blur: 0 }, { x: 56, opacity: 0, blur: 6 }, { dur: 0.26, ease: 'inOut', mantener: true });
+  MOV.fundir(velo, 1, 0, 0.24, 0.04, listo);
+  el._cierre = setTimeout(listo, 700);
+}
+function pintarCliente(inicial) {
+  const c = C.clientes.get(C.cliente);
+  if (!c) { if (C.listo) { cerrarCliente(); toast('Ese cliente ya no existe.'); } return; }
+  const tipo = TC[c.tipo] || TC.prospecto, p = PA[c.pais] || PA.CO;
+  const avw = $('#dcAv'), avh = avCli(c, 'av-lg');
+  if (avw._html !== avh) { avw._html = avh; avw.innerHTML = avh; }
+  $('#dcNombre').textContent = c.nombre;
+  $('#dcSub').textContent = [c.contacto, c.cargo].filter(Boolean).join(' · ') || 'Sin persona de contacto';
+  const pills = `<span class="pill tipo-${tipo.id}"><span class="dot"></span>${esc(tipo.nombre)}</span><span class="tag">${esc(equipoDe(c))}</span><span class="tag">${p.bandera} ${esc([c.ciudad, p.nombre].filter(Boolean).join(', '))}</span>`;
+  const pw = $('#dcPills'); if (pw._html !== pills) { pw._html = pills; pw.innerHTML = pills; }
+  $('#dCliente [data-accion="editar-cliente"]').hidden = !S.puedeEscribir;
+  const tel = enlaceTel(c), num = waNumero(c.telefono, c.pais), mail = correoValido(c.correo);
+  const acc = `<button type="button" class="btn" data-accion="mensaje-wa"${num ? '' : ' disabled title="Agrega un teléfono para escribir por WhatsApp"'}>${ic('chat')}WhatsApp</button>`
+    + `<button type="button" class="btn" data-accion="mensaje-correo"${mail ? '' : ' disabled title="Agrega un correo para escribirle"'}>${ic('correo')}Correo</button>`
+    + (tel ? `<a class="btn" href="${esc(tel)}" data-registrar-llamada>${ic('telefono')}Llamar</a>` : `<button type="button" class="btn" disabled title="Agrega un teléfono">${ic('telefono')}Llamar</button>`)
+    + (S.puedeEscribir ? `<button type="button" class="btn" data-accion="registrar-contacto">${ic('plus')}Registrar contacto</button>` : '');
+  const aw = $('#dcAcciones'); if (aw._html !== acc) { aw._html = acc; aw.innerHTML = acc; }
+  const cuenta = { historial: C.detInter ? C.detInter.length : null, ventas: oportunidadesDe(c.id).length, proyectos: proyectosDe(c.id).length };
+  for (const t of tabsCliente()) {
+    const n = t.contar ? t.contar(c) : cuenta[t.id];
+    const el = $(`#dcTabs [data-ctab="${t.id}"] .n`);
+    if (el) { el.hidden = n == null; if (n != null) ponerTexto(el, String(n)); }
+  }
+  $$('#dcTabs [data-ctab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ctab === C.ctab)));
+  moverIndicador($('#dcTabs'), $(`#dcTabs [data-ctab="${C.ctab}"]`), !inicial);
+  pintarPanelCliente(inicial);
+}
+/* Al vaciar el panel también se olvida qué pestaña tenía pintada su parte fija. */
+function limpiarPanelCliente() { for (const id of ['#dcA', '#dcB']) { const el = $(id); el.innerHTML = ''; el._tab = null; } }
+function selCTab(t) {
+  if (!tabsCliente().some(x => x.id === t)) return;
+  const antes = C.ctab;
+  C.ctab = t;
+  $$('#dcTabs [data-ctab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.ctab === t)));
+  moverIndicador($('#dcTabs'), $(`#dcTabs [data-ctab="${t}"]`), true);
+  if (antes === t) return;
+  const act = $(`#dcTabs [data-ctab="${t}"]`), viejo = $(`#dcTabs [data-ctab="${antes}"]`);
+  MOV.cruce(act); if (viejo) MOV.cruce(viejo);
+  limpiarPanelCliente();
+  pintarPanelCliente(true);
+  $('#dcPanel').scrollTop = 0;
+  cascada($$('#dcPanel > div > *').slice(0, 10), MOV.blurInSm, 0, CASCADA.items);
+}
+/* Cada pestaña tiene una parte fija (formularios: no se repintan mientras escribes) y una viva (listas con morph). */
+function pintarPanelCliente(inicial) {
+  const c = C.clientes.get(C.cliente); if (!c) return;
+  const t = C.ctab, A = $('#dcA'), B = $('#dcB');
+  const pinta = (el, html, fijo) => {
+    if (fijo) { if (el._tab !== t + '|' + c.id) { el._tab = t + '|' + c.id; el.innerHTML = html; } return; }
+    el._tab = null;
+    morph(el, html, { animar: !inicial && !$('#dCliente').hidden, alEntrar: (x, i) => MOV.blurInSm(x, i * CASCADA.items) });
+  };
+  if (CRM_X.pintarTab[t]) { CRM_X.pintarTab[t](c, A, B, pinta, inicial); return; }
+  if (t === 'resumen') { pinta(A, htmlResumen(c), false); pinta(B, S.puedeEscribir ? htmlFormRec(c) : '', true); rellenarQuien('#rQuien', c.encargado || S.yo); }
+  else if (t === 'historial') { pinta(A, S.puedeEscribir ? htmlFormInter() : '', true); pinta(B, htmlHistorial(c), false); const f = $('#iFecha'); if (f && !f.value) f.value = ahoraLocal(); }
+  else if (t === 'ventas') { pinta(A, S.puedeEscribir ? `<div class="row" style="justify-content:space-between"><h3 class="sec-t">Oportunidades</h3><button type="button" class="btn btn-sm" data-accion="nueva-oport-cliente">${ic('plus')}Nueva oportunidad</button></div>` : '<h3 class="sec-t">Oportunidades</h3>', true); pinta(B, htmlVentasCliente(c), false); }
+  else if (t === 'proyectos') { pinta(A, htmlProyectosCliente(c), false); pinta(B, S.puedeEscribir ? htmlVincular() : '', true); rellenarVincular(c); }
+}
+function rellenarQuien(sel, actual) {
+  const s = $(sel); if (!s || document.activeElement === s || s.options.length) return;
+  s.innerHTML = MIEMBROS.map(m => `<option value="${m.id}"${m.id === actual ? ' selected' : ''}>${esc(m.nombre)}</option>`).join('');
+}
+function htmlResumen(c) {
+  const p = PA[c.pais] || PA.CO, abiertas = oportunidadesDe(c.id).filter(o => ABIERTAS.includes(o.etapa || 'nuevo'));
+  const pend = pendientesDe(c.id), hechos = C.recordatorios.filter(r => r.clienteId === c.id && r.hecho).sort((a, b) => (b.hechoEn || 0) - (a.hechoEn || 0)).slice(0, 3);
+  const num = waNumero(c.telefono, c.pais);
+  const fila = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : '';
+  const web = String(c.web || '').trim();
+  const webHtml = web ? (/^https?:\/\//i.test(web) ? `<a href="${esc(web)}" target="_blank" rel="noopener noreferrer">${esc(web.replace(/^https?:\/\//i, ''))}</a>` : (/^@[\w.]{2,30}$/.test(web) ? `<a href="https://instagram.com/${esc(web.slice(1))}" target="_blank" rel="noopener noreferrer">${esc(web)}</a>` : esc(web))) : '';
+  return `<div class="stats3" data-k="r-stats">
+      <div class="stat"><span>Último contacto</span><b>${esc(c.ultimoContacto ? fmtRel(Number(c.ultimoContacto)) : 'Nunca')}</b></div>
+      <div class="stat"><span>En juego</span><b>${esc(fmtSumas(sumas(abiertas), true) || '—')}</b></div>
+      <div class="stat"><span>Proyectos</span><b>${proyectosDe(c.id).length}</b></div>
+    </div>
+    <section class="caja" data-k="r-seg"><h3 class="sec-t">Seguimientos <span class="n">${pend.length || ''}</span></h3>
+      <ul class="recs">${pend.map(r => `<li class="rec" data-k="rr-${esc(r.id)}"><input type="checkbox" data-rec-hecho="${esc(r.id)}" aria-label="Marcar como hecho"${S.puedeEscribir ? '' : ' disabled'}><span class="tx"><b>${esc(r.texto)}</b><br><span class="sub"><span class="${claseRec(r)}">${esc(textoRec(r))}</span> · ${esc(nombre(r.encargado))}</span></span>${av(r.encargado, 'av-sm')}${S.puedeEscribir ? `<button type="button" class="x-btn" data-borrar-rec="${esc(r.id)}" title="Borrar seguimiento" aria-label="Borrar seguimiento">${ic('x')}</button>` : '<span></span>'}</li>`).join('')}${hechos.map(r => `<li class="rec hecho" data-k="rr-${esc(r.id)}"><input type="checkbox" checked data-rec-hecho="${esc(r.id)}" aria-label="Marcar como pendiente"${S.puedeEscribir ? '' : ' disabled'}><span class="tx"><b>${esc(r.texto)}</b><br><span class="sub">Hecho por ${esc(nombre(r.hechoPor))}${r.hechoEn ? ' · ' + esc(fmtRel(r.hechoEn)) : ''}</span></span><span></span><span></span></li>`).join('') || '<li class="muted" data-k="rr-0" style="font-size:12.5px;padding:4px 6px">Sin seguimientos. Agrega uno abajo para no perder el hilo.</li>'}</ul>
+    </section>
+    <section class="caja" data-k="r-datos"><h3 class="sec-t">Datos</h3><dl class="kv">
+      ${fila('Teléfono', c.telefono ? `${esc(c.telefono)}${num ? ` <span class="muted">· +${esc(num)}</span>` : ''}` : '')}
+      ${fila('Correo', c.correo ? esc(c.correo) : '')}
+      ${fila('País', `${p.bandera} ${esc(p.nombre)}${c.ciudad ? ' · ' + esc(c.ciudad) : ''}`)}
+      ${fila('Sector', SE[c.sector] ? esc(SE[c.sector].nombre) : '')}
+      ${fila('Llegó por', OG[c.origen] ? esc(OG[c.origen].nombre) : '')}
+      ${fila('Encargado', c.encargado ? `${av(c.encargado, 'av-sm')} ${esc(nombre(c.encargado))}` : '')}
+      ${fila('Web', webHtml)}
+      ${fila('Creado', `${esc(nombre(c.creadoPor))} · ${esc(fmtFecha(c.creado))}`)}
+    </dl></section>
+    ${c.notas ? `<section class="caja" data-k="r-notas"><h3 class="sec-t">Notas</h3><p class="nota-cli">${esc(c.notas)}</p></section>` : ''}`;
+}
+function htmlFormRec() {
+  return `<form class="caja rec-form" id="fRec" novalidate>
+    <h3 class="sec-t full">Nuevo seguimiento</h3>
+    <input class="input full" id="rTexto" maxlength="200" placeholder="Llamar para revisar la propuesta" aria-label="Qué hay que hacer">
+    <input class="input" id="rFecha" type="date" aria-label="Fecha" value="${hoyISO(new Date(Date.now() + 86400000))}">
+    <input class="input" id="rHora" type="time" aria-label="Hora (opcional)">
+    <select class="select" id="rQuien" aria-label="Quién lo hace"></select>
+    <div class="row"><button class="btn btn-sm" type="submit">${ic('plus')}Agregar</button></div>
+  </form>`;
+}
+function htmlFormInter() {
+  return `<form class="caja hist-form" id="fInter" novalidate>
+    <div class="chips" role="radiogroup" aria-label="Tipo de contacto">${TIPOS_INTER.map((t, i) => `<label class="ti-${t.id}"><input type="radio" name="iTipo" value="${t.id}"${i === 0 ? ' checked' : ''}>${ic(t.ic)}${esc(t.nombre)}</label>`).join('')}</div>
+    <textarea class="textarea" id="iTexto" maxlength="4000" placeholder="¿Qué hablaron? Acuerdos, dudas y próximos pasos. Ctrl + Enter para guardar." aria-label="Qué pasó"></textarea>
+    <div class="fila2">
+      <label class="field"><span>Cuándo</span><input class="input" id="iFecha" type="datetime-local"></label>
+      <label class="field"><span>Seguimiento (opcional)</span><input class="input" id="iSeguir" type="date"></label>
+    </div>
+    <div class="row"><span class="muted" style="font-size:12px">Si pones fecha de seguimiento, queda en tus pendientes.</span><button class="btn btn-ink btn-sm" type="submit">${ic('plus')}Registrar</button></div>
+  </form>`;
+}
+function htmlHistorial(c) {
+  if (!C.detInter) return '<div class="skel" data-k="h-skel" style="height:160px"></div>';
+  if (!C.detInter.length) return '<p class="empty-small" data-k="h-0">Todavía no hay contactos registrados con este cliente.</p>';
+  return `<ul class="hist" data-k="h-lista">${C.detInter.map(i => {
+    const t = TI[i.tipo] || TI.nota;
+    const puede = S.puedeEscribir && i.tipo !== 'sistema' && i.tipo !== 'portal' && (i.usuario === S.yo || S.puedeBorrar);
+    return `<li data-k="hi-${esc(i.id)}"><span class="sq ti-${esc(i.tipo)}">${ic(t.ic)}</span><span class="tx"><p>${esc(i.texto)}</p><span class="sub">${i.usuario ? av(i.usuario, 'av-sm') + esc(nombre(i.usuario)) + ' · ' : ''}${esc(t.nombre)} · ${esc(fmtFecha(i.fecha))}</span></span>${puede ? `<button type="button" class="x-btn" data-borrar-inter="${esc(i.id)}" title="Borrar del historial" aria-label="Borrar del historial">${ic('x')}</button>` : '<span></span>'}</li>`;
+  }).join('')}</ul>`;
+}
+function htmlVentasCliente(c) {
+  const ops = oportunidadesDe(c.id).sort((a, b) => (ABIERTAS.includes(b.etapa) - ABIERTAS.includes(a.etapa)) || (b.actualizado || 0) - (a.actualizado || 0));
+  if (!ops.length) return '<ul class="mini" data-k="vc-l"><li class="vacio" data-k="vc-0">Sin oportunidades con este cliente.</li></ul>';
+  return `<ul class="mini" data-k="vc-l">${ops.map(o => { const e = ET[o.etapa] || ET.nuevo, ci = infoCierre(o); return `<li class="et-${e.id}" data-k="vc-${esc(o.id)}" data-oport="${esc(o.id)}"><span class="tx"><b>${esc(o.titulo)}</b><span class="sub">${esc(equipoDe(o))}${ci ? ' · ' + esc(ci.txt) : ''}</span></span><span class="der"><span class="pill et-${e.id}"><span class="dot"></span>${esc(e.nombre)}</span><span class="monto">${Number(o.valor) ? esc(fmtDinero(o.valor, o.moneda)) : ''}</span></span></li>`; }).join('')}</ul>`;
+}
+function htmlProyectosCliente(c) {
+  const ps = proyectosDe(c.id).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  return `<h3 class="sec-t" data-k="pc-t">Proyectos del cliente</h3><ul class="mini" data-k="pc-l">${ps.map(p => `<li class="st-${esc(p.estado || 'pendiente')}" data-k="pc-${esc(p.id)}" data-abrir-proyecto-cli="${esc(p.id)}"><span class="tx"><b>${esc(p.nombre)}</b><span class="sub">${esc(p.encargado ? nombre(p.encargado) : 'Sin encargado')}${p.version ? ' · v' + Number(p.version.n) : ''} · ${esc(fmtRel(p.actualizado))}</span></span><span class="der"><span class="pill st-${esc(p.estado || 'pendiente')}"><span class="dot"></span>${esc((ES[p.estado] || ES.pendiente).nombre)}</span></span></li>`).join('') || '<li class="vacio" data-k="pc-0">Este cliente aún no tiene proyectos.</li>'}</ul>`;
+}
+function htmlVincular() {
+  return `<div class="caja"><h3 class="sec-t">Vincular un proyecto</h3><div class="vincular"><select class="select" id="kpProy" aria-label="Proyecto sin cliente"></select><button type="button" class="btn btn-sm" data-accion="vincular-proyecto">Vincular</button></div><div class="row">${S.puedeSubir ? `<button type="button" class="btn btn-sm" data-accion="proyecto-cliente">${ic('upload')}Crear proyecto para este cliente</button>` : ''}</div></div>`;
+}
+function rellenarVincular() {
+  const s = $('#kpProy'); if (!s || document.activeElement === s) return;
+  const libres = [...S.proyectos.values()].filter(p => !p.clienteId || !C.clientes.has(p.clienteId)).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  const html = libres.length ? libres.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('') : '<option value="">No hay proyectos sin cliente</option>';
+  if (s._html !== html) { s._html = html; s.innerHTML = html; }
+  s.disabled = !libres.length;
+}
+
+/* ---------------------------------------------------------------- Ventana: cliente nuevo o editar */
+const FK = { id: null, trasGuardar: null };
+function abrirFormCliente(id, trasGuardar) {
+  if (!S.puedeEscribir) { toast('Solo tienes acceso de lectura en este panel.'); return; }
+  const c = id ? C.clientes.get(id) : null;
+  FK.id = c ? c.id : null; FK.trasGuardar = trasGuardar || null;
+  $('#mClienteT').textContent = c ? 'Editar cliente' : 'Nuevo cliente';
+  $('#kGuardar').textContent = c ? 'Guardar cambios' : 'Guardar cliente';
+  const v = (k, d = '') => (c && c[k] != null ? c[k] : d);
+  $('#kNombre').value = v('nombre'); $('#kContacto').value = v('contacto'); $('#kCargo').value = v('cargo');
+  $('#kTelefono').value = v('telefono'); $('#kCorreo').value = v('correo'); $('#kCiudad').value = v('ciudad');
+  $('#kWeb').value = v('web'); $('#kNotas').value = v('notas');
+  $('#kPais').innerHTML = opciones(PAISES, v('pais', 'CO'));
+  $('#kEmpresa').innerHTML = opciones(EMPRESAS_VDN, v('empresaVdn', 'value'));
+  $('#kTipo').innerHTML = opciones(TIPOS_CLI, v('tipo', 'prospecto'));
+  $('#kSector').innerHTML = opciones(SECTORES, v('sector', ''), 'Sin definir');
+  $('#kOrigen').innerHTML = opciones(ORIGENES, v('origen', ''), 'Sin definir');
+  const enc = v('encargado', S.yo);
+  $('#kEncargado').innerHTML = MIEMBROS.map(m => `<label style="--m:${m.color}"><input type="radio" name="kEnc" value="${m.id}"${m.id === enc ? ' checked' : ''}>${av(m.id)}${esc(m.nombre)}</label>`).join('');
+  $('#kError').textContent = ''; $('#kDuplicado').hidden = true;
+  const bz = $('#kBorrarW');
+  bz.innerHTML = c && S.puedeBorrar ? `<button type="button" class="btn btn-danger btn-sm" data-accion="borrar-cliente-pedir">${ic('trash')}Eliminar</button>` : '';
+  abrirModal('#mCliente');
+  setTimeout(() => $('#kNombre').focus(), 30);
+}
+function duplicadoDe(datos) {
+  const tel = waNumero(datos.telefono, datos.pais), mail = String(datos.correo || '').trim().toLowerCase();
+  for (const c of C.clientes.values()) {
+    if (c.id === FK.id) continue;
+    if (tel && tel.length >= 8 && waNumero(c.telefono, c.pais) === tel) return { c, por: 'ese teléfono' };
+    if (mail && String(c.correo || '').trim().toLowerCase() === mail) return { c, por: 'ese correo' };
+  }
+  return null;
+}
+async function guardarFormCliente(e) {
+  e.preventDefault();
+  const datos = {
+    nombre: $('#kNombre').value.trim().slice(0, 140), contacto: $('#kContacto').value.trim().slice(0, 100), cargo: $('#kCargo').value.trim().slice(0, 80),
+    telefono: $('#kTelefono').value.trim().slice(0, 40), correo: $('#kCorreo').value.trim().slice(0, 160), pais: $('#kPais').value,
+    ciudad: $('#kCiudad').value.trim().slice(0, 80), empresaVdn: $('#kEmpresa').value, tipo: $('#kTipo').value, sector: $('#kSector').value || null,
+    origen: $('#kOrigen').value || null, encargado: ($('#kEncargado input:checked') || {}).value || null, web: $('#kWeb').value.trim().slice(0, 200), notas: $('#kNotas').value.trim().slice(0, 4000),
+  };
+  if (!datos.nombre) { $('#kError').textContent = 'Escribe el nombre de la empresa o del cliente.'; $('#kNombre').focus(); return; }
+  if (datos.correo && !correoValido(datos.correo)) { $('#kError').textContent = 'Revisa el correo: parece incompleto.'; $('#kCorreo').focus(); return; }
+  const dup = duplicadoDe(datos), aviso = $('#kDuplicado');
+  if (dup && aviso.dataset.ok !== dup.c.id) {
+    aviso.hidden = false; aviso.dataset.ok = dup.c.id;
+    aviso.innerHTML = `Ya existe <b>${esc(dup.c.nombre)}</b> con ${esc(dup.por)}. Pulsa guardar otra vez si es otro cliente, o <button type="button" class="linklike" data-abrir-cliente="${esc(dup.c.id)}">abre su ficha</button>.`;
+    return;
+  }
+  $('#kError').textContent = '';
+  const b = $('#kGuardar'); b.disabled = true;
+  let id = FK.id;
+  try {
+    if (id) { if (!(await CRM.actualizar('clientes', id, datos))) return; }
+    else { id = await CRM.crear('clientes', Object.assign({ ultimoContacto: null }, datos)); if (!id) return; }
+  } finally { b.disabled = false; delete aviso.dataset.ok; }
+  cerrarModal('#mCliente');
+  const tras = FK.trasGuardar; FK.trasGuardar = null;
+  if (tras) tras(id);
+  else if (!FK.id) { toast(`Se agregó «${datos.nombre}».`); C.espera = { id, t: Date.now() }; irACliente(id); }
+}
+
+/* ---------------------------------------------------------------- Ventana: oportunidad */
+const FO = { id: null };
+function abrirOport(id, preset = {}) {
+  const o = id ? C.oportunidades.get(id) : null;
+  if (!o && !S.puedeEscribir) return;
+  FO.id = o ? o.id : null;
+  const v = (k, d = '') => (o && o[k] != null ? o[k] : (preset[k] != null ? preset[k] : d));
+  const cli = C.clientes.get(v('clienteId'));
+  $('#mOportT').textContent = o ? 'Oportunidad' : 'Nueva oportunidad';
+  const clientes = [...C.clientes.values()].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+  $('#oSinClientes').hidden = clientes.length > 0;
+  $('#oCliente').innerHTML = clientes.map(c => `<option value="${esc(c.id)}"${c.id === v('clienteId') ? ' selected' : ''}>${esc(c.nombre)}</option>`).join('');
+  $('#oTitulo').value = v('titulo');
+  $('#oEtapa').innerHTML = opciones(ETAPAS, v('etapa', 'nuevo'));
+  $('#oEmpresa').innerHTML = opciones(EMPRESAS_VDN, v('empresaVdn', (cli && cli.empresaVdn) || 'value'));
+  $('#oValor').value = v('valor', '') || '';
+  const monDef = (PA[(cli && cli.pais) || 'CO'] || PA.CO).moneda;
+  $('#oMoneda').innerHTML = MONEDAS.map(m => `<option value="${m}"${m === v('moneda', monDef) ? ' selected' : ''}>${m}</option>`).join('');
+  $('#oCierre').value = v('cierre');
+  $('#oQuien').innerHTML = MIEMBROS.map(m => `<option value="${m.id}"${m.id === v('encargado', (cli && cli.encargado) || S.yo) ? ' selected' : ''}>${esc(m.nombre)}</option>`).join('');
+  $('#oMotivo').value = v('motivo'); $('#oNotas').value = v('notas');
+  $('#oMotivoW').hidden = $('#oEtapa').value !== 'perdido';
+  $('#oError').textContent = '';
+  const soloVer = !S.puedeEscribir;
+  $$('#fOport input, #fOport select, #fOport textarea').forEach(x => { x.disabled = soloVer || (!clientes.length && x.id !== 'oTitulo'); });
+  $('#oGuardar').hidden = soloVer; $('#oGuardar').disabled = !clientes.length;
+  $('#oBorrarW').innerHTML = o && S.puedeEscribir && (S.puedeBorrar || o.creadoPor === S.yo || o.encargado === S.yo) ? `<button type="button" class="btn btn-danger btn-sm" data-accion="borrar-oport-pedir">${ic('trash')}Eliminar</button>` : (o && cli ? `<button type="button" class="linklike" data-abrir-cliente="${esc(cli.id)}">Ver ficha de ${esc(cli.nombre)}</button>` : '');
+  abrirModal('#mOport');
+  setTimeout(() => $(clientes.length ? (o ? '#oTitulo' : (preset.clienteId ? '#oTitulo' : '#oCliente')) : '#oSinClientes button').focus(), 30);
+}
+async function guardarOport(e) {
+  e.preventDefault();
+  const valor = parseFloat(String($('#oValor').value).replace(',', '.'));
+  const datos = {
+    clienteId: $('#oCliente').value, titulo: $('#oTitulo').value.trim().slice(0, 140), etapa: $('#oEtapa').value, empresaVdn: $('#oEmpresa').value,
+    valor: isFinite(valor) && valor > 0 ? Math.round(valor * 100) / 100 : null, moneda: $('#oMoneda').value, cierre: $('#oCierre').value || null,
+    encargado: $('#oQuien').value || null, motivo: $('#oEtapa').value === 'perdido' ? $('#oMotivo').value.trim().slice(0, 200) : '', notas: $('#oNotas').value.trim().slice(0, 2000),
+  };
+  if (!C.clientes.has(datos.clienteId)) { $('#oError').textContent = 'Elige el cliente.'; return; }
+  if (!datos.titulo) { $('#oError').textContent = 'Escribe qué se le vende.'; $('#oTitulo').focus(); return; }
+  const b = $('#oGuardar'); b.disabled = true;
+  try {
+    if (FO.id) {
+      const o = C.oportunidades.get(FO.id);
+      const etapa = datos.etapa; delete datos.etapa;
+      if (!(await CRM.actualizar('oportunidades', FO.id, datos))) return;
+      if (o && etapa !== o.etapa) await CRM.cambiarEtapa(FO.id, etapa);
+    } else {
+      const cerrada = datos.etapa === 'ganado' || datos.etapa === 'perdido';
+      if (!(await CRM.crear('oportunidades', Object.assign({ etapaDesde: Date.now(), cerradaEn: cerrada ? Date.now() : null }, datos)))) return;
+      if (datos.etapa === 'ganado') { const c = C.clientes.get(datos.clienteId); if (c && c.tipo !== 'cliente') CRM.actualizar('clientes', c.id, { tipo: 'cliente' }); }
+    }
+  } finally { b.disabled = false; }
+  cerrarModal('#mOport');
+}
+
+/* ---------------------------------------------------------------- Escribir al cliente (WhatsApp o correo) */
+const MM = { cid: null, canal: 'whatsapp' };
+function abrirMensaje(cid, canal) {
+  const c = C.clientes.get(cid); if (!c) return;
+  MM.cid = cid;
+  MM.canal = canal || (waNumero(c.telefono, c.pais) ? 'whatsapp' : 'correo');
+  $('#mMensajeT').textContent = 'Escribir a ' + c.nombre;
+  const pls = todasPlantillas();
+  $('#mmPlantilla').innerHTML = '<option value="">Sin plantilla</option>' + pls.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('');
+  const ps = proyectosDe(cid).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+  $('#mmProyectoW').hidden = !ps.length;
+  $('#mmProyecto').innerHTML = ps.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)}</option>`).join('');
+  $('#mmAsunto').value = ''; $('#mmTexto').value = '';
+  $('#mmRegistrar').checked = true; $('#mmRegistrar').disabled = !S.puedeEscribir;
+  pintarCanalMM(false);
+  abrirModal('#mMensaje');
+  requestAnimationFrame(() => moverIndicador($('#mmCanal'), $('#mmCanal [aria-pressed="true"]'), false));
+  setTimeout(() => $('#mmTexto').focus(), 40);
+}
+function contextoMM(c) {
+  const p = S.proyectos.get($('#mmProyecto').value);
+  return { nombre: primerNombre(c), empresa: c.nombre, proyecto: p ? p.nombre : 'tu proyecto', enlace: CRM_X.resolverEnlace ? null : '', yo: S.yo ? nombre(S.yo) : 'el equipo', equipo: equipoDe(c) };
+}
+function aplicarPlantillaMM() {
+  const c = C.clientes.get(MM.cid), pl = todasPlantillas().find(p => p.id === $('#mmPlantilla').value);
+  if (!c || !pl) return;
+  const ctx = contextoMM(c);
+  $('#mmAsunto').value = rellenar(pl.asunto || '', ctx).slice(0, 200);
+  $('#mmTexto').value = rellenar(pl.texto, ctx).slice(0, 4000);
+  const av2 = $('#mmAviso');
+  if (/\{enlace\}/.test(pl.texto + pl.asunto) && !CRM_X.resolverEnlace && av2.hidden) { av2.hidden = false; av2.textContent = 'El enlace al portal del cliente existe en la versión del hosting. Aquí puedes pegar el enlace que quieras compartir.'; }
+  actualizarEnlacesMM();
+}
+function pintarCanalMM(animarlo) {
+  const c = C.clientes.get(MM.cid); if (!c) return;
+  $$('#mmCanal [data-canal]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.canal === MM.canal)));
+  moverIndicador($('#mmCanal'), $(`#mmCanal [data-canal="${MM.canal}"]`), animarlo);
+  const wa = MM.canal === 'whatsapp', num = waNumero(c.telefono, c.pais), mail = correoValido(c.correo);
+  $('#mmAsuntoW').hidden = wa;
+  $('#mmPara').innerHTML = wa ? (num ? `Para <b>+${esc(num)}</b>` : '') : (mail ? `Para <b>${esc(c.correo)}</b>` : '');
+  const falta = wa ? (num ? '' : 'Este cliente no tiene teléfono. Agrégalo en «Editar cliente» para escribirle por WhatsApp.') : (mail ? '' : 'Este cliente no tiene un correo válido. Agrégalo en «Editar cliente».');
+  const av2 = $('#mmAviso'); av2.hidden = !falta; av2.textContent = falta;
+  const acc = wa
+    ? `<button type="button" class="btn" data-accion="mm-copiar">${ic('copy')}Copiar</button><a class="btn btn-ink" id="mmIrWa" data-mm-ir="whatsapp" target="_blank" rel="noopener noreferrer">${ic('chat')}Abrir WhatsApp</a>`
+    : `<button type="button" class="btn" data-accion="mm-copiar">${ic('copy')}Copiar</button><a class="btn" id="mmIrGmail" data-mm-ir="correo" target="_blank" rel="noopener noreferrer">Gmail</a><a class="btn" id="mmIrOutlook" data-mm-ir="correo" target="_blank" rel="noopener noreferrer">Outlook</a><a class="btn${CRM_X.accionesMensaje ? '' : ' btn-ink'}" id="mmIrMail" data-mm-ir="correo" target="_blank" rel="noopener noreferrer">${ic('correo')}App de correo</a>${CRM_X.accionesMensaje ? CRM_X.accionesMensaje(c) : ''}`;
+  $('#mmAcc').innerHTML = acc;
+  actualizarEnlacesMM();
+}
+function pendienteEnlace() { return /\{enlace\}/.test($('#mmTexto').value + ' ' + $('#mmAsunto').value); }
+function actualizarEnlacesMM() {
+  const c = C.clientes.get(MM.cid); if (!c) return;
+  const texto = $('#mmTexto').value, asunto = $('#mmAsunto').value, falta = !texto.trim() || pendienteEnlace();
+  const pon = (sel, href) => { const a = $(sel); if (!a) return; if (href && !falta) { a.href = href; a.removeAttribute('aria-disabled'); } else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); } };
+  if (MM.canal === 'whatsapp') pon('#mmIrWa', enlaceWa(c, texto));
+  else {
+    const ok = correoValido(c.correo) ? c.correo.trim() : '';
+    pon('#mmIrGmail', ok && enlaceGmail(ok, asunto, texto)); pon('#mmIrOutlook', ok && enlaceOutlook(ok, asunto, texto)); pon('#mmIrMail', ok && enlaceMailto(ok, asunto, texto));
+  }
+  const nota = $('#mmEnlaceNota');
+  if (nota) nota.hidden = !pendienteEnlace();
+}
+/* Al abrir WhatsApp o el correo, el mensaje queda en el historial del cliente (si la casilla está marcada). */
+function registrarEnvioMM(canal) {
+  const c = C.clientes.get(MM.cid); if (!c) return;
+  if ($('#mmRegistrar').checked && S.puedeEscribir) {
+    const asunto = $('#mmAsunto').value.trim(), texto = $('#mmTexto').value.trim();
+    CRM.registrar({ clienteId: c.id, tipo: canal, texto: (canal === 'correo' && asunto ? asunto + '\n\n' : '') + texto }).then(ok => { if (ok) toast('Quedó en el historial del cliente.'); });
+  }
+  setTimeout(() => cerrarModal('#mMensaje'), 150);
+}
+
+/* ---------------------------------------------------------------- Plantillas */
+const PL = { id: null, campo: 'plTexto' };
+function abrirPlantillas(id) {
+  PL.id = id || PL.id || PLANTILLAS_BASE[0].id;
+  pintarPlantillas();
+  abrirModal('#mPlantillas');
+}
+function pintarPlantillas() {
+  const todas = todasPlantillas();
+  if (!todas.some(p => p.id === PL.id)) PL.id = todas[0].id;
+  morph($('#plLista'), todas.map(p => `<li data-k="pl-${esc(p.id)}"><button type="button" data-plantilla="${esc(p.id)}" aria-current="${p.id === PL.id}"><b>${esc(p.nombre)}</b><span class="sub">${p.base ? 'Incluida' : 'Del equipo'} · ${p.canal === 'whatsapp' ? 'WhatsApp' : p.canal === 'correo' ? 'Correo' : 'WhatsApp y correo'}</span></button></li>`).join(''), { animar: !$('#mPlantillas').hidden, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+  const p = todas.find(x => x.id === PL.id), f = $('#fPlantilla');
+  if (f._id === PL.id && f._v === (p.actualizado || 0)) return;
+  f._id = PL.id; f._v = p.actualizado || 0;
+  const editable = !p.base && S.puedeEscribir && (p.creadoPor === S.yo || S.puedeBorrar || true);
+  const ro = editable ? '' : ' readonly';
+  f.innerHTML = `${p.base ? '<p class="pl-base">Esta plantilla viene incluida. Duplícala para cambiarla.</p>' : ''}
+    <label class="field"><span>Nombre</span><input class="input" id="plNombre" maxlength="80" value="${esc(p.nombre)}"${ro}></label>
+    <label class="field"><span>Para</span><select class="select" id="plCanal"${editable ? '' : ' disabled'}>${[['ambos', 'WhatsApp y correo'], ['whatsapp', 'WhatsApp'], ['correo', 'Correo']].map(([k, n]) => `<option value="${k}"${p.canal === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+    <label class="field"><span>Asunto del correo</span><input class="input" id="plAsunto" maxlength="200" value="${esc(p.asunto || '')}"${ro}></label>
+    <label class="field"><span>Mensaje</span><textarea class="textarea" id="plTexto" maxlength="4000" rows="8"${ro}>${esc(p.texto)}</textarea></label>
+    ${editable ? `<div class="vars">Variables: ${VARIABLES.map(x => `<button type="button" data-var="${x}">${x}</button>`).join('')}</div>` : `<div class="vars">Variables: ${VARIABLES.map(x => `<code>${x}</code>`).join(' ')}</div>`}
+    <div class="row" style="justify-content:flex-end">${p.base ? (S.puedeEscribir ? `<button type="button" class="btn btn-sm" data-accion="pl-duplicar">${ic('copy')}Duplicar para editar</button>` : '') : `${editable ? `<button type="button" class="btn btn-danger btn-sm" data-accion="pl-borrar">${ic('trash')}Eliminar</button><button type="submit" class="btn btn-ink btn-sm">Guardar plantilla</button>` : ''}`}</div>`;
+}
+async function guardarPlantilla(e) {
+  e.preventDefault();
+  const p = C.plantillas.find(x => x.id === PL.id); if (!p) return;
+  const datos = { nombre: $('#plNombre').value.trim().slice(0, 80) || 'Plantilla', canal: $('#plCanal').value, asunto: $('#plAsunto').value.trim().slice(0, 200), texto: $('#plTexto').value.trim().slice(0, 4000) };
+  if (!datos.texto) { toast('Escribe el mensaje de la plantilla.'); return; }
+  if (await CRM.actualizar('plantillas', p.id, datos)) { toast('Plantilla guardada.'); $('#fPlantilla')._v = -1; }
+}
+async function nuevaPlantilla(base) {
+  const datos = base ? { nombre: base.nombre + ' (copia)', canal: base.canal, asunto: base.asunto || '', texto: base.texto } : { nombre: 'Plantilla nueva', canal: 'ambos', asunto: '', texto: 'Hola {nombre}, ' };
+  const id = await CRM.crear('plantillas', datos);
+  if (id) { PL.id = id; $('#fPlantilla')._id = null; setTimeout(() => { pintarPlantillas(); const n = $('#plNombre'); if (n) { n.focus(); n.select(); } }, 60); }
+}
+
+/* ---------------------------------------------------------------- Acciones y eventos */
+const ACCIONES_CRM = {
+  'nuevo-cliente': () => abrirFormCliente(null),
+  'editar-cliente': () => C.cliente && abrirFormCliente(C.cliente),
+  'plantillas': () => abrirPlantillas(),
+  'nueva-oport': () => abrirOport(null),
+  'nueva-oport-cliente': () => C.cliente && abrirOport(null, { clienteId: C.cliente }),
+  'mensaje-wa': () => C.cliente && abrirMensaje(C.cliente, 'whatsapp'),
+  'mensaje-correo': () => C.cliente && abrirMensaje(C.cliente, 'correo'),
+  'registrar-contacto': () => { selCTab('historial'); setTimeout(() => { const t = $('#iTexto'); if (t) t.focus(); }, 80); },
+  'vincular-proyecto': () => { const pid = $('#kpProy') && $('#kpProy').value; if (pid && C.cliente) cambiarCampo(pid, { clienteId: C.cliente }, { tipo: 'cliente', a: C.cliente }); },
+  'proyecto-cliente': () => { if (!C.cliente) return; C.subirPara = C.cliente; Sub.abrir('nuevo'); },
+  'ver-cliente-proyecto': () => { const p = S.proyectos.get(S.detalle); if (p && p.clienteId && C.clientes.has(p.clienteId)) irACliente(p.clienteId, '#proyecto-' + p.id); },
+  'nuevo-cliente-desde-oport': () => { cerrarModal('#mOport'); abrirFormCliente(null, (id) => abrirOport(null, { clienteId: id })); },
+  'borrar-cliente-pedir': () => {
+    const c = C.clientes.get(FK.id); if (!c) return;
+    $('#kBorrarW').innerHTML = `<span><b>¿Eliminar «${esc(c.nombre)}»?</b> Se borran su historial, seguimientos y oportunidades. Sus proyectos quedan sin cliente.</span><span class="row"><button type="button" class="btn btn-sm" data-accion="borrar-cliente-no">No</button><button type="button" class="btn btn-sm btn-danger btn-ink" data-accion="borrar-cliente-si">Sí, eliminar</button></span>`;
+  },
+  'borrar-cliente-no': () => { $('#kBorrarW').innerHTML = `<button type="button" class="btn btn-danger btn-sm" data-accion="borrar-cliente-pedir">${ic('trash')}Eliminar</button>`; },
+  'borrar-cliente-si': async () => {
+    const c = C.clientes.get(FK.id); if (!c) return;
+    if (await CRM.borrarCliente(c.id)) { cerrarModal('#mCliente'); if (C.cliente === c.id) cerrarCliente(); toast(`Se eliminó «${c.nombre}».`); }
+  },
+  'borrar-oport-pedir': () => { $('#oBorrarW').innerHTML = `<span><b>¿Eliminar esta oportunidad?</b></span><span class="row"><button type="button" class="btn btn-sm" data-accion="borrar-oport-no">No</button><button type="button" class="btn btn-sm btn-danger btn-ink" data-accion="borrar-oport-si">Sí, eliminar</button></span>`; },
+  'borrar-oport-no': () => { $('#oBorrarW').innerHTML = `<button type="button" class="btn btn-danger btn-sm" data-accion="borrar-oport-pedir">${ic('trash')}Eliminar</button>`; },
+  'borrar-oport-si': async () => { if (FO.id && (await CRM.borrar('oportunidades', FO.id))) { cerrarModal('#mOport'); toast('Se eliminó la oportunidad.'); } },
+  'mm-copiar': (b) => { const asunto = $('#mmAsunto').value.trim(), t = $('#mmTexto').value; if (!t.trim()) return toast('Escribe el mensaje primero.'); copiar((MM.canal === 'correo' && asunto ? asunto + '\n\n' : '') + t, b); },
+  'pl-nueva': () => nuevaPlantilla(null),
+  'pl-duplicar': () => nuevaPlantilla(todasPlantillas().find(p => p.id === PL.id)),
+  'pl-borrar': async () => { const id = PL.id; if (await CRM.borrar('plantillas', id)) { PL.id = PLANTILLAS_BASE[0].id; $('#fPlantilla')._id = null; toast('Se eliminó la plantilla.'); setTimeout(pintarPlantillas, 60); } },
+};
+function crmClick(e, t) {
+  const sb = t.closest('[data-seccion]');
+  if (sb) { C.volverA = null; if (C.cliente) cerrarCliente(true); irRuta(hashDe(sb.dataset.seccion)); return true; }
+  const ac = t.closest('[data-accion]');
+  if (ac && ACCIONES_CRM[ac.dataset.accion]) { if (!ac.disabled) ACCIONES_CRM[ac.dataset.accion](ac, e); return true; }
+  const ir = t.closest('[data-mm-ir]');
+  if (ir) { if (!ir.getAttribute('href')) { e.preventDefault(); toast(pendienteEnlace() ? 'Primero crea el enlace del portal o quita {enlace} del mensaje.' : 'Escribe el mensaje primero.'); return true; } registrarEnvioMM(ir.dataset.mmIr); return true; }
+  const ll = t.closest('[data-registrar-llamada]');
+  if (ll) { if (S.puedeEscribir) setTimeout(() => { selCTab('historial'); const tx = $('#iTexto'); if (tx) { tx.placeholder = '¿Cómo fue la llamada? Escribe un resumen.'; } }, 400); return false; }
+  if (t.closest('input, select, textarea')) return false;
+  const cc = t.closest('[data-cerrar-cliente]');
+  if (cc) { cerrarCliente(); return true; }
+  const ab = t.closest('[data-abrir-cliente]');
+  if (ab) { if (t.closest('.modal')) { const m = t.closest('.modal'); cerrarModal('#' + m.id); } irACliente(ab.dataset.abrirCliente); return true; }
+  const ap = t.closest('[data-abrir-proyecto-cli]');
+  if (ap) { const cid = C.cliente; cerrarCliente(true); C.volverA = cid ? '#cliente-' + cid : null; irAProyecto(ap.dataset.abrirProyectoCli); return true; }
+  const ct = t.closest('[data-ctab]');
+  if (ct) { selCTab(ct.dataset.ctab); return true; }
+  const fk = t.closest('[data-filtro-cli]');
+  if (fk) { C.filtro.kpi = C.filtro.kpi === fk.dataset.filtroCli ? null : fk.dataset.filtroCli; pintar(); return true; }
+  const fq = t.closest('[data-filtro-cq]');
+  if (fq) { C.filtro.quien = C.filtro.quien === fq.dataset.filtroCq ? null : fq.dataset.filtroCq; pintar(); return true; }
+  const fv = t.closest('[data-filtro-vq]');
+  if (fv) { C.fv.quien = C.fv.quien === fv.dataset.filtroVq ? null : fv.dataset.filtroVq; pintar(); return true; }
+  const mi = t.closest('[data-mios]');
+  if (mi) { C.soloMios = mi.dataset.mios === '1'; lsSet('vitrina.soloMios', C.soloMios ? '1' : '0'); pintar(); return true; }
+  const op = t.closest('[data-oport]');
+  if (op) { abrirOport(op.dataset.oport); return true; }
+  const bi = t.closest('[data-borrar-inter]');
+  if (bi) { CRM.borrar('interacciones', bi.dataset.borrarInter); return true; }
+  const br = t.closest('[data-borrar-rec]');
+  if (br) { CRM.borrar('recordatorios', br.dataset.borrarRec); return true; }
+  const cn = t.closest('#mmCanal [data-canal]');
+  if (cn) { if (MM.canal !== cn.dataset.canal) { MM.canal = cn.dataset.canal; MOV.cruce(cn); pintarCanalMM(true); } return true; }
+  const pl = t.closest('[data-plantilla]');
+  if (pl) { if (PL.id !== pl.dataset.plantilla) { PL.id = pl.dataset.plantilla; pintarPlantillas(); cascada($$('#fPlantilla > *'), MOV.blurInSm, 0, 0.03); } return true; }
+  const vr = t.closest('[data-var]');
+  if (vr) { const el = $('#' + PL.campo) || $('#plTexto'); if (el && !el.readOnly) { const a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a; el.setRangeText(vr.dataset.var, a, b, 'end'); el.focus(); } return true; }
+  return false;
+}
+function crmChange(e, t) {
+  if (t.matches('[data-rec-hecho]')) {
+    const r = C.recordatorios.find(x => x.id === t.dataset.recHecho); if (!r) return true;
+    CRM.actualizar('recordatorios', r.id, t.checked ? { hecho: true, hechoEn: Date.now(), hechoPor: S.yo } : { hecho: false, hechoEn: null, hechoPor: null }).then(ok => { if (ok && t.checked) toast('Seguimiento hecho.'); });
+    return true;
+  }
+  const filtros = { crmPais: 'pais', crmEmpresa: 'empresa', crmSector: 'sector' };
+  if (filtros[t.id]) { C.filtro[filtros[t.id]] = t.value; pintar(); return true; }
+  if (t.id === 'crmOrden') { C.filtro.orden = t.value; lsSet('vitrina.crmOrden', t.value); pintar(); return true; }
+  if (t.id === 'ventasEmpresa') { C.fv.empresa = t.value; pintar(); return true; }
+  if (t.id === 'mmPlantilla') { aplicarPlantillaMM(); return true; }
+  if (t.id === 'mmProyecto') { if ($('#mmPlantilla').value) aplicarPlantillaMM(); return true; }
+  if (t.id === 'oEtapa') { $('#oMotivoW').hidden = t.value !== 'perdido'; return true; }
+  if (t.id === 'oCliente') { const c = C.clientes.get(t.value); if (c && !FO.id) { $('#oEmpresa').value = c.empresaVdn || 'value'; $('#oMoneda').value = (PA[c.pais] || PA.CO).moneda; } return true; }
+  if (t.id === 'kPais' && !FK.id) return true;
+  return false;
+}
+function crmEscape() {
+  for (const id of ['mPlantillas', 'mMensaje', 'mOport', 'mCliente', 'mCorreo', 'mMiCorreo']) { const m = $('#' + id); if (m && !m.hidden && !m._cerrando) { cerrarModal('#' + id); return true; } }
+  if (C.cliente && !$('#dCliente').hidden) { cerrarCliente(); return true; }
+  return false;
+}
+async function enviarInter(e) {
+  e.preventDefault();
+  const c = C.clientes.get(C.cliente); if (!c) return;
+  const texto = $('#iTexto').value.trim();
+  if (!texto) { $('#iTexto').focus(); toast('Escribe qué pasó en el contacto.'); return; }
+  const tipo = ($('#fInter input[name="iTipo"]:checked') || {}).value || 'nota';
+  const f = $('#iFecha').value ? new Date($('#iFecha').value).getTime() : Date.now();
+  const seguir = $('#iSeguir').value;
+  const b = $('#fInter button[type="submit"]'); b.disabled = true;
+  try {
+    if (!(await CRM.registrar({ clienteId: c.id, tipo, texto: texto.slice(0, 4000), fecha: isFinite(f) ? Math.min(f, Date.now() + 60000) : Date.now() }))) return;
+    if (seguir) await CRM.crear('recordatorios', { clienteId: c.id, texto: ('Seguimiento: ' + texto.split('\n')[0]).slice(0, 200), fecha: seguir, hora: '', encargado: S.yo, hecho: false });
+    $('#iTexto').value = ''; $('#iSeguir').value = ''; $('#iFecha').value = ahoraLocal();
+    toast(seguir ? 'Contacto registrado con seguimiento.' : 'Contacto registrado.');
+  } finally { b.disabled = false; }
+}
+async function enviarRec(e) {
+  e.preventDefault();
+  const c = C.clientes.get(C.cliente); if (!c) return;
+  const texto = $('#rTexto').value.trim(), fecha = $('#rFecha').value;
+  if (!texto) { $('#rTexto').focus(); toast('Escribe qué hay que hacer.'); return; }
+  if (!fecha) { $('#rFecha').focus(); toast('Elige la fecha del seguimiento.'); return; }
+  const ok = await CRM.crear('recordatorios', { clienteId: c.id, texto: texto.slice(0, 200), fecha, hora: $('#rHora').value || '', encargado: $('#rQuien').value || S.yo, hecho: false });
+  if (ok) { $('#rTexto').value = ''; $('#rHora').value = ''; toast('Seguimiento agregado.'); }
+}
+function crmEnlazar() {
+  /* Pestañas de la ficha: las básicas y las que agregue la versión del hosting. */
+  $('#dcTabs').innerHTML = '<span class="ind" aria-hidden="true"></span>' + tabsCliente().map(t => `<button type="button" class="tab" role="tab" data-ctab="${t.id}" aria-selected="${t.id === C.ctab}">${esc(t.nombre)} <span class="n" hidden></span></button>`).join('');
+  $('#crmPais').innerHTML = opciones(PAISES, '', 'Todos los países');
+  $('#crmEmpresa').innerHTML = opciones(EMPRESAS_VDN, '', 'Las 3 empresas');
+  $('#crmSector').innerHTML = opciones(SECTORES, '', 'Todos los sectores');
+  $('#crmOrden').innerHTML = [['seguimiento', 'Próximo seguimiento'], ['reciente', 'Actualizados'], ['contacto', 'Último contacto'], ['nombre', 'Nombre']].map(([k, n]) => `<option value="${k}"${C.filtro.orden === k ? ' selected' : ''}>${n}</option>`).join('');
+  $('#ventasEmpresa').innerHTML = opciones(EMPRESAS_VDN, '', 'Las 3 empresas');
+  if (vigiaIndicadores) ['#navSec', '#dcTabs', '#mmCanal', '#segMios'].forEach(x => { const el = $(x); if (el) vigiaIndicadores.observe(el); });
+  $('#crmBuscar').addEventListener('input', (e) => { C.filtro.q = e.target.value; pintar(); });
+  $('#ventasBuscar').addEventListener('input', (e) => { C.fv.q = e.target.value; pintar(); });
+  $('#fCliente').addEventListener('submit', guardarFormCliente);
+  $('#fOport').addEventListener('submit', guardarOport);
+  $('#fPlantilla').addEventListener('submit', guardarPlantilla);
+  $('#fPlantilla').addEventListener('focusin', (e) => { if (e.target.id === 'plTexto' || e.target.id === 'plAsunto') PL.campo = e.target.id; });
+  $('#mMensaje').addEventListener('input', (e) => { if (e.target.id === 'mmTexto' || e.target.id === 'mmAsunto') actualizarEnlacesMM(); });
+  ['#mCliente', '#mOport', '#mMensaje', '#mPlantillas'].forEach(s => { const m = $(s); m.addEventListener('click', (e) => { if (e.target === m) cerrarModal(s); }); });
+  document.addEventListener('submit', (e) => { if (e.target.id === 'fInter') enviarInter(e); else if (e.target.id === 'fRec') enviarRec(e); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'iTexto') { e.preventDefault(); $('#fInter').requestSubmit(); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.cli[data-abrir-cliente], .deal[data-oport]')) { e.preventDefault(); e.target.click(); }
+  });
+  $('#fCliente').addEventListener('change', (e) => { if (e.target.id === 'kTelefono' || e.target.id === 'kCorreo') delete $('#kDuplicado').dataset.ok; });
+  /* Arrastrar oportunidades entre etapas */
+  const vt = $('#ventasTablero');
+  vt.addEventListener('dragstart', (e) => { const c = e.target.closest('.deal'); if (!c) return; e.dataTransfer.setData('text/plain', 'oport:' + c.dataset.oport); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); });
+  vt.addEventListener('dragend', (e) => { const c = e.target.closest('.deal'); if (c) c.classList.remove('dragging'); $$('#ventasTablero .col-b.over').forEach(x => x.classList.remove('over')); });
+  vt.addEventListener('dragover', (e) => { const z = e.target.closest('[data-soltar-etapa]'); if (!z) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; $$('#ventasTablero .col-b.over').forEach(x => { if (x !== z) x.classList.remove('over'); }); z.classList.add('over'); });
+  vt.addEventListener('dragleave', (e) => { const z = e.target.closest('[data-soltar-etapa]'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('over'); });
+  vt.addEventListener('drop', (e) => { const z = e.target.closest('[data-soltar-etapa]'); if (!z) return; e.preventDefault(); z.classList.remove('over'); const d = e.dataTransfer.getData('text/plain'); if (d.indexOf('oport:') === 0) moverOport(d.slice(6), z.dataset.soltarEtapa); });
+  if (CRM_X.init) CRM_X.init();
+}
+/* El saludo del tablero también recuerda los seguimientos con clientes. */
+function crmResumenHero() {
+  const n = urgentes(true).length;
+  return n ? ` Tienes <b>${n} ${n === 1 ? 'seguimiento' : 'seguimientos'}</b> con clientes para hoy.` : '';
+}
+function actividadCliente(a, quien, pn) { return a.a ? `${quien} vinculó ${pn} con <b>${esc(nombreCliente(a.a))}</b>` : `${quien} quitó el cliente de ${pn}`; }
+/* Avatar de quien hizo algo: un miembro del equipo o, si vino del portal, el cliente del proyecto. */
+function avQuien(usuario, pid, cls) {
+  if (!usuario && pid) { const p = S.proyectos.get(pid), c = p && p.clienteId && C.clientes.get(p.clienteId); if (c) return avCli(c, cls); }
+  return av(usuario, cls);
+}
+
+/* =====================================================================
+   Portal del cliente, mensajes y correos (lado del equipo)
+   ===================================================================== */
+CRM_X.portal = true;
+CRM_X.resolverEnlace = true;
+Object.assign(C, { noLeidos: new Map(), noLeidosAntes: null, correoActivo: false, ficha: null, hiloPid: null, hilo: null, nuevoEnlace: null });
+/* Al cerrar sesión no queda nada del CRM en la página. */
+function crmOlvidar() {
+  if (C.cliente) cerrarCliente(true);
+  Object.assign(C, { clientes: new Map(), interacciones: [], recordatorios: [], oportunidades: new Map(), plantillas: [], listo: false, noLeidos: new Map(), noLeidosAntes: null, ficha: null, hiloPid: null, hilo: null, nuevoEnlace: null });
+}
+function noLeidosCliente(cid) { let n = 0; for (const p of proyectosDe(cid)) n += C.noLeidos.get(p.id) || 0; return n; }
+function totalNoLeidos() { let n = 0; for (const [pid, k] of C.noLeidos) if (S.proyectos.has(pid)) { const p = S.proyectos.get(pid); if (p.clienteId && C.clientes.has(p.clienteId)) n += k; } return n; }
+CRM_X.avisos = totalNoLeidos;
+CRM_X.filaCliente = (c) => (noLeidosCliente(c.id) ? '<span class="nmsg" title="Mensajes sin leer"></span>' : '');
+CRM_X.tabs = [
+  { id: 'portal', nombre: 'Portal', contar: (c) => (C.ficha && C.ficha.id === c.id ? C.ficha.enlaces.length : null) },
+  { id: 'mensajes', nombre: 'Mensajes', contar: (c) => noLeidosCliente(c.id) || null },
+];
+CRM_X.accionesMensaje = (c) => (C.correoActivo && correoValido(c.correo) ? `<button type="button" class="btn btn-ink" data-accion="mm-enviar">${ic('enviar')}Enviar desde el panel</button>` : '');
+function urlPortal(tok) { return location.origin + location.pathname + '#acceso=' + tok; }
+function fmtVence(ms) { if (!ms) return 'no vence'; const d = Math.ceil((ms - Date.now()) / 86400000); return d <= 0 ? 'vence hoy' : d === 1 ? 'vence mañana' : `vence en ${d} días`; }
+
+/* ---- Pestaña Portal de la ficha ---- */
+CRM_X.pintarTab.portal = (c, A, B, pinta) => {
+  const f = C.ficha && C.ficha.id === c.id ? C.ficha : null;
+  const nuevo = C.nuevoEnlace && C.nuevoEnlace.cid === c.id ? C.nuevoEnlace : null;
+  const wa = nuevo ? enlaceWa(c, `Hola ${primerNombre(c)}, aquí puedes ver tus proyectos con ${equipoDe(c)}, dejarnos comentarios y aprobar cada versión: ${nuevo.url}`) : '';
+  pinta(A, `<section class="caja" data-k="pt-info"><h3 class="sec-t">Portal del cliente</h3><p class="nota-cli">${esc(c.nombre)} entra con un enlace privado: ve sus proyectos en vivo, comenta y aprueba cada versión. No necesita usuario ni contraseña.</p>
+      <p class="muted" style="margin:0;font-size:12.5px">${f ? (f.visto ? 'Último ingreso: ' + esc(fmtRel(f.visto)) + '.' : 'Aún no ha entrado al portal.') : 'Cargando…'}</p></section>
+    ${nuevo ? `<section class="caja pt-nuevo" data-k="pt-nuevo-${esc(nuevo.url.slice(-8))}"><h3 class="sec-t">Enlace nuevo</h3><div class="secret"><span class="v">${esc(nuevo.url)}</span><button type="button" class="btn btn-sm" data-copiar="${esc(nuevo.url)}">${ic('copy')}Copiar</button></div><div class="row">${wa ? `<a class="btn btn-sm" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" data-wa-enlace>${ic('chat')}Enviar por WhatsApp</a>` : ''}</div><p class="muted" style="margin:0;font-size:12px">Este enlace solo se muestra ahora. Cópialo o envíalo. Es personal: quien lo tenga entra al portal de ${esc(c.nombre)}.</p></section>` : ''}
+    <section class="caja" data-k="pt-enlaces"><h3 class="sec-t">Enlaces activos <span class="n">${f ? f.enlaces.length : ''}</span></h3>
+      <ul class="mini">${f && f.enlaces.length ? f.enlaces.map(e => `<li data-k="pe-${esc(e.id)}" style="cursor:default"><span class="tx"><b>${e.origen === 'correo' ? 'Enviado en un aviso por correo' : e.origen === 'invitacion' ? 'Invitación por correo' : 'Creado por ' + esc(nombre(e.creadoPor))}</b><span class="sub">${esc(fmtRel(e.creado))} · ${e.usos ? `usado ${e.usos} ${e.usos === 1 ? 'vez' : 'veces'}, la última ${esc(fmtRel(e.ultimoUso))}` : 'sin usar'} · ${esc(fmtVence(e.expira))}</span></span><span class="der">${S.puedeEscribir ? `<button type="button" class="btn btn-sm btn-danger" data-accion="portal-revocar" data-enlace="${esc(e.id)}">Revocar</button>` : ''}</span></li>`).join('') : `<li class="vacio" data-k="pe-0">${f ? 'No hay enlaces activos.' : 'Cargando…'}</li>`}</ul></section>`, false);
+  const puedeInvitar = C.correoActivo && correoValido(c.correo);
+  pinta(B, S.puedeEscribir ? `<section class="caja"><h3 class="sec-t">Dar acceso</h3>
+      <div class="row"><button type="button" class="btn btn-ink btn-sm" data-accion="portal-crear">${ic('enlace')}Crear enlace</button><button type="button" class="btn btn-sm" data-accion="portal-invitar"${puedeInvitar ? '' : ' disabled'}>${ic('correo')}Invitar por correo</button><button type="button" class="btn btn-sm btn-danger" data-accion="portal-revocar-todos">Revocar todos</button></div>
+      ${puedeInvitar ? '' : `<p class="muted" style="margin:0;font-size:12px">${!correoValido(c.correo) ? 'Para invitar por correo, agrega el correo del cliente.' : 'Para invitar por correo, un administrador debe activar «Correo del panel».'}</p>`}
+      <label class="check"><input type="checkbox" id="ptAvisos"${c.avisos !== false ? ' checked' : ''}> Avisarle por correo cuando su proyecto esté listo para revisar o le escribamos</label>
+    </section>` : '', true);
+  const av2 = $('#ptAvisos'); if (av2 && document.activeElement !== av2) av2.checked = c.avisos !== false;
+};
+
+/* ---- Hilos de mensajes (ficha del cliente y pestaña Cliente del proyecto) ---- */
+async function cargarHilo(pid, silencioso) {
+  if (!pid) return;
+  C.hiloPid = pid;
+  try {
+    const r = await api('mensajes', { query: { proyecto: pid } });
+    if (C.hiloPid !== pid) return;
+    C.hilo = { pid, mensajes: (r.mensajes || []).map(m => Object.assign(m, { fecha: aLocal(m.fecha) })), visto: aLocal(r.visto) };
+    const sin = C.noLeidos.get(pid) || 0;
+    if (sin) { C.noLeidos.set(pid, 0); api('marcarLeidos', { datos: { proyectoId: pid } }).then(() => refrescar()).catch(() => null); }
+    if (C.cliente) pintarPanelCliente(); else pintar();
+    pintarTabClienteProyecto();
+    pintarNav(false);
+    const lista = document.querySelector('#dcPanel .hilo, #tp-cliente .hilo');
+    if (lista && !silencioso) lista.scrollTop = lista.scrollHeight;
+  } catch (e) { if (!silencioso) toast(mensajeError(e)); }
+}
+function burbuja(m, c) {
+  const equipo = m.autorTipo === 'equipo';
+  const badge = m.tipo === 'aprobado' ? `<span class="pill" style="--c:var(--ok)">${ic('check')}Aprobó la v${Number(m.versionN) || '?'}</span>` : m.tipo === 'cambios' ? `<span class="pill" style="--c:var(--warn)">${ic('lapiz')}Pidió cambios · v${Number(m.versionN) || '?'}</span>` : '';
+  return `<div class="nota${equipo ? ' mia' : ''}" style="--m:${equipo ? (MI[m.autor] || {}).color || 'var(--muted)' : colorEmpresa(c && c.empresaVdn)}" data-k="msg-${esc(m.id)}"><div class="nota-h">${equipo ? av(m.autor, 'av-sm') : avCli(c, 'av-sm')}<b>${esc(equipo ? nombre(m.autor) : m.autor || (c ? c.contacto || c.nombre : 'Cliente'))}</b><time>${esc(fmtRel(m.fecha))}</time>${badge}</div><p class="nota-t">${esc(m.texto)}</p></div>`;
+}
+function htmlHilo(pid, c) {
+  if (!C.hilo || C.hilo.pid !== pid) return '<div class="skel" data-k="hilo-skel" style="height:120px"></div>';
+  const ms = C.hilo.mensajes;
+  if (!ms.length) return `<p class="empty-small" data-k="hilo-0">Aún no hay mensajes. Lo que escribas aquí lo ve ${esc(c ? c.contacto || c.nombre : 'el cliente')} en su portal.</p>`;
+  const ultEquipo = [...ms].reverse().find(m => m.autorTipo === 'equipo');
+  const visto = ultEquipo && ultEquipo.leidoCliente;
+  return `<div class="notes hilo" data-k="hilo-${esc(pid)}">${ms.map(m => burbuja(m, c)).join('')}${visto ? '<p class="visto" data-k="hilo-visto">Visto por el cliente</p>' : ''}</div>`;
+}
+function htmlComposerHilo(id) {
+  return `<form class="composer caja" id="${id}" novalidate><textarea class="textarea" id="${id}Texto" maxlength="4000" placeholder="Escribe al cliente. Ctrl + Enter para enviar." aria-label="Mensaje al cliente"></textarea><div class="row"><span class="muted" style="font-size:12px" id="${id}Ayuda"></span><button type="submit" class="btn btn-ink btn-sm">${ic('enviar')}Enviar</button></div></form>`;
+}
+CRM_X.pintarTab.mensajes = (c, A, B, pinta) => {
+  const ps = proyectosDe(c.id).sort((a, b) => ((C.noLeidos.get(b.id) || 0) - (C.noLeidos.get(a.id) || 0)) || (b.actualizado || 0) - (a.actualizado || 0));
+  if (!ps.length) { pinta(A, '<p class="empty-small" data-k="msg-sinp">Este cliente aún no tiene proyectos. Vincula uno en la pestaña Proyectos para conversar con él desde su portal.</p>', false); pinta(B, '', true); return; }
+  if (!ps.some(p => p.id === C.hiloPid)) { const q = C.hiloQuiere && ps.find(p => p.id === C.hiloQuiere); C.hiloQuiere = null; C.hilo = null; cargarHilo((q || ps[0]).id); }
+  pinta(A, `<div class="hilos" data-k="hilos">${ps.map(p => { const n = C.noLeidos.get(p.id) || 0; return `<button type="button" class="chip-hilo${p.id === C.hiloPid ? ' activo' : ''}" data-accion="hilo" data-pid="${esc(p.id)}" data-k="h-${esc(p.id)}">${esc(p.nombre)}${n ? `<span class="nb">${n}</span>` : ''}</button>`; }).join('')}</div>${htmlHilo(C.hiloPid, c)}`, false);
+  pinta(B, S.puedeEscribir ? htmlComposerHilo('fMsg') : '', true);
+  const ay = $('#fMsgAyuda'); if (ay) ay.textContent = C.correoActivo && c.avisos !== false && correoValido(c.correo) ? 'Le avisamos por correo.' : 'Lo verá cuando entre a su portal.';
+};
+/* ---- Pestaña Cliente en el proyecto ---- */
+function aprobacionActual(p) {
+  if (!C.hilo || C.hilo.pid !== p.id || !p.version) return null;
+  return [...C.hilo.mensajes].reverse().find(m => (m.tipo === 'aprobado' || m.tipo === 'cambios') && Number(m.versionN) === Number(p.version.n)) || null;
+}
+function pintarTabClienteProyecto() {
+  const panel = $('#tp-cliente'); if (!panel || panel.hidden) return;
+  const p = S.proyectos.get(S.detalle); if (!p) return;
+  const c = p.clienteId ? C.clientes.get(p.clienteId) : null;
+  const A = $('#pcA'), B = $('#pcB');
+  if (!c) {
+    morph(A, `<p class="empty-small" data-k="pc-sin">Este proyecto no tiene cliente. Vincúlalo en Detalles: así puede verlo en su portal, aprobarlo y escribirte.</p>`, { animar: false });
+    B.innerHTML = ''; B._pid = null; return;
+  }
+  if (C.hiloPid !== p.id) { C.hilo = null; cargarHilo(p.id); }
+  const ap = aprobacionActual(p);
+  const estado = !p.version ? 'Aún no hay una versión para que el cliente revise.' : ap ? (ap.tipo === 'aprobado' ? `Aprobó la v${p.version.n} ${fmtRel(ap.fecha)}.` : `Pidió cambios en la v${p.version.n} ${fmtRel(ap.fecha)}.`) : `La v${p.version.n} todavía no tiene respuesta del cliente.`;
+  morph(A, `<section class="caja" data-k="pc-cab"><div class="row" style="justify-content:space-between"><span class="row">${avCli(c)}<b>${esc(c.nombre)}</b></span><button type="button" class="btn btn-sm" data-accion="ver-cliente-proyecto">Ver ficha</button></div><p class="nota-cli"><span class="pill" style="--c:${ap ? (ap.tipo === 'aprobado' ? 'var(--ok)' : 'var(--warn)') : 'var(--muted)'}"><span class="dot"></span>${esc(estado)}</span></p></section>${htmlHilo(p.id, c)}`, { animar: true, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+  if (B._pid !== p.id) { B._pid = p.id; B.innerHTML = S.puedeEscribir ? htmlComposerHilo('fMsgP') : ''; }
+  const ay = $('#fMsgPAyuda'); if (ay) ay.textContent = C.correoActivo && c.avisos !== false && correoValido(c.correo) ? 'Le avisamos por correo.' : 'Lo verá cuando entre a su portal.';
+  const n = $('#nCliMsg'); if (n) { const k = C.noLeidos.get(p.id) || 0; n.hidden = !k; ponerTexto(n, String(k)); }
+}
+async function enviarMensajeHilo(form) {
+  const pid = form.id === 'fMsgP' ? S.detalle : C.hiloPid;
+  const ta = form.querySelector('textarea'), texto = ta.value.trim();
+  if (!pid || !texto) { ta.focus(); return; }
+  const b = form.querySelector('button[type="submit"]'); b.disabled = true;
+  try {
+    const r = await guardar(() => api('enviarMensaje', { datos: { proyectoId: pid, texto } }));
+    if (!r) return;
+    ta.value = '';
+    if (r.correo === 'enviado') toast('Mensaje enviado. Le avisamos por correo.');
+    else if (r.correo === 'error') toast('Mensaje enviado. No se pudo avisar por correo: revisa «Correo del panel».');
+    await cargarHilo(pid);
+  } finally { b.disabled = false; }
+}
+/* ---- Mensajes en el panel lateral de Clientes ---- */
+CRM_X.lateral = (anima) => {
+  const sec = $('#crmMsgSec'); if (!sec) return;
+  const items = [...C.noLeidos].filter(([pid, n]) => n && S.proyectos.has(pid)).map(([pid, n]) => ({ p: S.proyectos.get(pid), n })).filter(x => x.p.clienteId && C.clientes.has(x.p.clienteId));
+  sec.hidden = false;
+  ponerTexto($('#crmMsgN'), String(items.reduce((t, x) => t + x.n, 0)));
+  morph($('#crmMsgs'), items.map(({ p, n }) => `<li data-k="cm-${esc(p.id)}" data-accion="abrir-hilo" data-pid="${esc(p.id)}">${avCli(C.clientes.get(p.clienteId), 'av-sm')}<span class="tx"><b>${esc(nombreCliente(p.clienteId))}</b><br><span class="sub">${esc(p.nombre)}</span></span><span class="badge" style="background:var(--danger);color:#fff">${n}</span></li>`).join('') || '<li class="vacio" data-k="cm-0">Aquí aparecen los mensajes nuevos de tus clientes.</li>', { animar: anima, alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
+};
+CRM_X.despuesPintar = () => { if (S.detalle && S.tab === 'cliente') pintarTabClienteProyecto(); };
+function hostingTrasDatos() {
+  const antes = C.noLeidosAntes;
+  C.noLeidosAntes = new Map(C.noLeidos);
+  if (antes) for (const [pid, n] of C.noLeidos) {
+    if (n > (antes.get(pid) || 0) && !(C.hiloPid === pid && (C.ctab === 'mensajes' || (S.detalle === pid && S.tab === 'cliente')))) {
+      const p = S.proyectos.get(pid);
+      if (p && p.clienteId && C.clientes.has(p.clienteId)) toast(`${nombreCliente(p.clienteId)} escribió sobre «${p.nombre}».`);
+    }
+  }
+  const verHilo = C.hiloPid && ((C.cliente && C.ctab === 'mensajes') || (S.detalle === C.hiloPid && S.tab === 'cliente'));
+  if (verHilo) cargarHilo(C.hiloPid, true);
+}
+
+/* ---- Correo: ajustes del panel y correo de cada miembro ---- */
+async function abrirAjustesCorreo() {
+  cerrarMenu();
+  if (!S.esAdmin) return;
+  $('#ceError').textContent = ''; $('#ceEstado').hidden = true;
+  abrirModal('#mCorreo');
+  try {
+    const r = await api('correoAjustes');
+    $('#ceModo').value = r.modo; $('#ceHost').value = r.host || ''; $('#cePuerto').value = r.puerto || 465; $('#ceSeg').value = r.seguridad || 'ssl';
+    $('#ceUsuario').value = r.usuario || ''; $('#ceClave').value = ''; $('#ceClave').placeholder = r.tieneClave ? 'Guardada · escribe otra para cambiarla' : 'Contraseña de la cuenta de correo';
+    $('#ceRemitente').value = r.remitente || ''; $('#ceNombre').value = r.nombre || 'VDN Value'; $('#ceVerificar').checked = r.verificar !== false;
+    $('#cePrueba').value = S.yoCorreo || '';
+    const est = $('#ceEstado');
+    if (r.desdeConfig) { est.hidden = false; est.textContent = 'El correo está configurado en el archivo .env (MAIL_...). Para cambiarlo, edita ese archivo.'; }
+    else if (r.estado && r.estado.error) { est.hidden = false; est.textContent = 'Último error: ' + r.estado.error; }
+    else if (r.estado && r.estado.ok) { est.hidden = false; est.textContent = 'Último correo enviado ' + fmtRel(aLocal(r.estado.ok)) + '.'; }
+    $$('#fCorreo input, #fCorreo select').forEach(x => { x.disabled = !!r.desdeConfig && x.id !== 'cePrueba'; });
+    $('#ceGuardar').disabled = !!r.desdeConfig;
+    modoCorreoUI();
+  } catch (e) { $('#ceError').textContent = mensajeError(e); }
+}
+function modoCorreoUI() { $('#ceSmtp').hidden = $('#ceModo').value !== 'smtp'; }
+function datosCorreoUI() {
+  return { modo: $('#ceModo').value, host: $('#ceHost').value.trim(), puerto: Number($('#cePuerto').value) || 465, seguridad: $('#ceSeg').value, usuario: $('#ceUsuario').value.trim(), clave: $('#ceClave').value, remitente: $('#ceRemitente').value.trim(), nombre: $('#ceNombre').value.trim(), verificar: $('#ceVerificar').checked };
+}
+async function guardarAjustesCorreo(e) {
+  e.preventDefault();
+  $('#ceError').textContent = '';
+  const b = $('#ceGuardar'); b.disabled = true;
+  try {
+    const r = await api('correoGuardar', { datos: datosCorreoUI() });
+    C.correoActivo = !!r.activo;
+    cerrarModal('#mCorreo');
+    toast(r.activo ? 'Correo del panel guardado. Los avisos automáticos están activos.' : 'Correo del panel guardado. Los avisos están apagados.');
+    refrescar();
+  } catch (err) { $('#ceError').textContent = mensajeError(err); } finally { b.disabled = false; }
+}
+async function probarCorreo(btn) {
+  const para = $('#cePrueba').value.trim();
+  if (!correoValido(para)) { $('#ceError').textContent = 'Escribe a qué correo mandar la prueba.'; return; }
+  $('#ceError').textContent = '';
+  btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Enviando…';
+  try {
+    if (!$('#ceGuardar').disabled) await api('correoGuardar', { datos: datosCorreoUI() });
+    await api('correoProbar', { datos: { para } });
+    toast('Correo de prueba enviado a ' + para + '.');
+    refrescar();
+  } catch (err) { $('#ceError').textContent = mensajeError(err); } finally { btn.disabled = false; btn.textContent = txt; }
+}
+function abrirMiCorreo() {
+  cerrarMenu();
+  $('#mcCorreo').value = S.yoCorreo || ''; $('#mcError').textContent = '';
+  abrirModal('#mMiCorreo');
+  setTimeout(() => $('#mcCorreo').focus(), 40);
+}
+async function guardarMiCorreo(e) {
+  e.preventDefault();
+  const v = $('#mcCorreo').value.trim();
+  if (v && !correoValido(v)) { $('#mcError').textContent = 'Ese correo no es válido.'; return; }
+  try { await api('miCorreo', { datos: { correo: v } }); S.yoCorreo = v; cerrarModal('#mMiCorreo'); toast(v ? 'Te avisaremos en ' + v + '.' : 'Ya no recibirás avisos por correo.'); refrescar(); } catch (err) { $('#mcError').textContent = mensajeError(err); }
+}
+
+Object.assign(ACCIONES_CRM, {
+  'portal-crear': async () => {
+    const c = C.clientes.get(C.cliente); if (!c) return;
+    const r = await guardar(() => api('portalCrearEnlace', { datos: { clienteId: c.id, dias: 0 } }));
+    if (!r) return;
+    C.nuevoEnlace = { cid: c.id, url: urlPortal(r.token) };
+    if (CRM._recargarCli) CRM._recargarCli();
+    pintarPanelCliente();
+    copiar(C.nuevoEnlace.url, null);
+  },
+  'portal-invitar': async (b) => {
+    const c = C.clientes.get(C.cliente); if (!c) return;
+    b.disabled = true;
+    const r = await guardar(() => api('portalInvitar', { datos: { clienteId: c.id } }));
+    b.disabled = false;
+    if (r) { toast(`Invitación enviada a ${c.correo}.`); if (CRM._recargarCli) CRM._recargarCli(); }
+  },
+  'portal-revocar': async (b) => {
+    const c = C.clientes.get(C.cliente); if (!c) return;
+    const r = await guardar(() => api('portalRevocar', { datos: { clienteId: c.id, enlace: b.dataset.enlace } }));
+    if (r) { toast('Enlace revocado. Ya no sirve para entrar.'); if (C.nuevoEnlace && C.nuevoEnlace.cid === c.id) C.nuevoEnlace = null; if (CRM._recargarCli) CRM._recargarCli(); }
+  },
+  'portal-revocar-todos': async (b) => {
+    const c = C.clientes.get(C.cliente); if (!c) return;
+    if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = '¿Seguro? Pulsa otra vez'; setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = 'Revocar todos'; } }, 4000); return; }
+    const r = await guardar(() => api('portalRevocar', { datos: { clienteId: c.id } }));
+    if (r) { toast(r.revocados ? `Se revocaron ${r.revocados} ${r.revocados === 1 ? 'enlace' : 'enlaces'}. El cliente ya no puede entrar.` : 'No había enlaces activos.'); C.nuevoEnlace = null; delete b.dataset.seguro; b.textContent = 'Revocar todos'; if (CRM._recargarCli) CRM._recargarCli(); }
+  },
+  'hilo': (b) => { if (C.hiloPid !== b.dataset.pid) { C.hiloPid = b.dataset.pid; C.hilo = null; pintarPanelCliente(); cargarHilo(b.dataset.pid); } },
+  'abrir-hilo': (b) => { const p = S.proyectos.get(b.dataset.pid); if (!p || !p.clienteId) return; C.ctab = 'mensajes'; C.hiloQuiere = p.id; irACliente(p.clienteId); },
+  'mm-enviar': async (b) => {
+    const c = C.clientes.get(MM.cid); if (!c) return;
+    const asunto = $('#mmAsunto').value.trim(), texto = $('#mmTexto').value.trim();
+    if (pendienteEnlace()) { toast('Primero crea el enlace del portal o quita {enlace} del mensaje.'); return; }
+    if (!asunto || !texto) { toast('Escribe el asunto y el mensaje.'); return; }
+    b.disabled = true;
+    const r = await guardar(() => api('enviarCorreo', { datos: { clienteId: c.id, asunto, texto, registrar: $('#mmRegistrar').checked } }));
+    b.disabled = false;
+    if (r) { toast(`Correo enviado a ${c.correo}.`); cerrarModal('#mMensaje'); if (CRM._recargarCli) CRM._recargarCli(); }
+  },
+  'mm-enlace': async () => {
+    const c = C.clientes.get(MM.cid); if (!c) return;
+    const r = await guardar(() => api('portalCrearEnlace', { datos: { clienteId: c.id, dias: 0 } }));
+    if (!r) return;
+    const url = urlPortal(r.token);
+    $('#mmTexto').value = $('#mmTexto').value.split('{enlace}').join(url);
+    $('#mmAsunto').value = $('#mmAsunto').value.split('{enlace}').join(url);
+    actualizarEnlacesMM();
+    toast('Enlace del portal creado y puesto en el mensaje.');
+  },
+  'mi-correo': () => abrirMiCorreo(),
+  'correo-ajustes': () => abrirAjustesCorreo(),
+  'correo-probar': (b) => probarCorreo(b),
+});
+CRM_X.init = () => {
+  /* Pestaña «Cliente» dentro del proyecto */
+  const tabs = $('#detalle .tabs'), hist = $('#detalle .tab[data-tab="historial"]');
+  if (tabs && hist && !$('#detalle .tab[data-tab="cliente"]')) {
+    hist.insertAdjacentHTML('beforebegin', '<button type="button" class="tab" role="tab" data-tab="cliente" aria-selected="false" aria-controls="tp-cliente">Cliente <span class="n" id="nCliMsg" hidden>0</span></button>');
+    $('#tp-historial').insertAdjacentHTML('beforebegin', '<div class="tab-panel" id="tp-cliente" role="tabpanel" hidden><div class="dc-grid" id="pcA"></div><div id="pcB"></div></div>');
+  }
+  $('#mmExtra').innerHTML = `<p class="mm-aviso" id="mmEnlaceNota" hidden>El mensaje tiene <code>{enlace}</code>. <button type="button" class="linklike" data-accion="mm-enlace">Crear el enlace del portal</button> para ponerlo en su lugar.</p>`;
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest) return;
+    if (e.target.closest('#detalle .tab[data-tab="cliente"]')) { if (C.hiloPid === S.detalle) cargarHilo(S.detalle, true); pintarTabClienteProyecto(); }
+    if (e.target.closest('#dcTabs [data-ctab="mensajes"]') && C.hiloPid) cargarHilo(C.hiloPid, true);
+  });
+  document.addEventListener('submit', (e) => { if (e.target.id === 'fMsg' || e.target.id === 'fMsgP') { e.preventDefault(); enviarMensajeHilo(e.target); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && (e.target.id === 'fMsgTexto' || e.target.id === 'fMsgPTexto')) { e.preventDefault(); enviarMensajeHilo(e.target.form); } });
+  document.addEventListener('change', (e) => { if (e.target.id === 'ptAvisos' && C.cliente) CRM.actualizar('clientes', C.cliente, { avisos: e.target.checked }).then(ok => { if (ok) toast(e.target.checked ? 'Le avisaremos por correo.' : 'Ya no le avisaremos por correo.'); }); });
+  $('#fCorreo').addEventListener('submit', guardarAjustesCorreo);
+  $('#ceModo').addEventListener('change', modoCorreoUI);
+  $('#ceSeg').addEventListener('change', (e) => { const p = $('#cePuerto'); if (e.target.value === 'ssl' && (p.value === '587' || p.value === '25')) p.value = 465; if (e.target.value === 'tls' && (p.value === '465' || p.value === '25')) p.value = 587; });
+  $('#fMiCorreo').addEventListener('submit', guardarMiCorreo);
+  ['#mCorreo', '#mMiCorreo'].forEach(s => { const m = $(s); m.addEventListener('click', (e) => { if (e.target === m) cerrarModal(s); }); });
+};
+/* =====================================================================
+   Portal del cliente: lo que ve el cliente con su enlace privado.
+   Solo ve sus proyectos; puede comentar y aprobar cada versión.
+   ===================================================================== */
+const TOKEN_PORTAL = (/^#acceso=([A-Za-z0-9_-]{30,64})$/.exec(location.hash) || [])[1] || null;
+const PT = { v: null, cliente: null, proyectos: new Map(), msgs: [], sondeo: 0, abierto: null, verVista: null };
+const ESTADO_CLIENTE = { pendiente: 'Por iniciar', progreso: 'En desarrollo', revision: 'Listo para revisar', ajustes: 'Haciendo ajustes', terminado: 'Terminado' };
+async function apiPortal(accion, op) {
+  try { return await api(accion, op); } catch (e) {
+    if (e.estado === 403 && (e.codigo === 'portal' || e.codigo === 'enlace')) portalVencido();
+    throw e;
+  }
+}
+/* La vista del cliente se prepara antes de hablar con el servidor, para que no asome el panel del equipo. */
+function prepararPortal() {
+  S.portal = true; S.cargando = false;
+  document.body.classList.add('modo-portal');
+  $('#login').hidden = true; document.body.classList.remove('con-login');
+  ['#tablero', '#crm', '#ventas'].forEach(x => { $(x).hidden = true; });
+  $('#portal').hidden = false;
+  const v = $('#dVolver'); if (v && v.lastChild && v.lastChild.nodeType === 3) v.lastChild.nodeValue = 'Mis proyectos';
+}
+async function iniciarPortal(token) {
+  prepararPortal();
+  if (token) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { location.hash = ''; }
+    try { await api('portalEntrar', { datos: { token } }); } catch (e) {
+      if (e.estado === 0) { portalSinServidor(); setTimeout(() => iniciarPortal(token), 8000); return; }
+      portalVencido(); return;
+    }
+  }
+  $('#ptSalir').hidden = false;
+  await portalRefrescar(true);
+  clearInterval(PT.sondeo);
+  PT.sondeo = setInterval(() => { if (!document.hidden && S.portal && !PT.cerrado) portalRefrescar(); }, 8000);
+}
+function portalAviso(titulo, texto) {
+  clearInterval(PT.sondeo);
+  PT.cerrado = true;
+  if (PT.abierto) portalCerrar(true);
+  $('#ptSalir').hidden = true;
+  $('#ptT').textContent = titulo;
+  $('#ptS').textContent = texto;
+  $('#ptLista').innerHTML = '';
+}
+function portalVencido() { portalAviso('Este enlace ya no funciona', 'Puede que haya vencido o que el equipo lo haya cambiado. Pídele uno nuevo a la persona que te lo envió.'); }
+function portalSinServidor() {
+  $('#ptT').textContent = 'No pudimos cargar tus proyectos';
+  $('#ptS').textContent = 'El servidor no responde por ahora. Lo intentamos de nuevo en unos segundos.';
+}
+async function portalRefrescar(inicial) {
+  let j;
+  try { j = await apiPortal('portalDatos', { query: PT.v == null ? {} : { v: PT.v } }); } catch (e) {
+    if (inicial && e.estado !== 403) portalSinServidor();
+    return;
+  }
+  S.desfase = (Number(j.ahora) || Date.now()) - Date.now();
+  if (j.sinCambios) return;
+  PT.v = j.v; PT.cliente = j.cliente;
+  PT.proyectos = new Map((j.proyectos || []).map(p => { p.actualizado = aLocal(p.actualizado); if (p.version) p.version.fecha = aLocal(p.version.fecha); if (p.aprobacion) p.aprobacion.fecha = aLocal(p.aprobacion.fecha); return [p.id, p]; }));
+  S.proyectos = new Map(PT.proyectos);
+  pintarPortal(inicial);
+  if (PT.abierto) {
+    const p = PT.proyectos.get(PT.abierto);
+    if (!p) { portalCerrar(); return; }
+    if (p.version && PT.verVista !== p.version.id) { PT.verVista = p.version.id; verVersion(p); toast(`Hay una versión nueva: v${p.version.n}.`); }
+    pintarPtVer();
+    cargarMsgsPortal(true);
+  }
+}
+function aprobacionDe(p) { return p.aprobacion && p.version && Number(p.aprobacion.versionN) === Number(p.version.n) ? p.aprobacion : null; }
+function tarjetaPortal(p) {
+  const ap = aprobacionDe(p);
+  const est = ap ? (ap.tipo === 'aprobado' ? `<span class="tag" style="color:var(--ok)">${ic('check')}Aprobaste la v${Number(p.version.n)}</span>` : `<span class="tag soon">${ic('lapiz')}Pediste cambios</span>`) : (p.estado === 'revision' && p.version ? '<span class="tag soon">Te toca revisarlo</span>' : '');
+  return `<article class="card st-${esc(p.estado || 'pendiente')}" data-k="pt-${esc(p.id)}" data-pt-abrir="${esc(p.id)}" tabindex="0" role="button" aria-label="Abrir ${esc(p.nombre)}">
+    <div class="card-top"><h4 class="card-t">${esc(p.nombre)}</h4>${p.version ? `<span class="ver">v${Number(p.version.n)}</span>` : ''}</div>
+    <div class="meta"><span class="pill st-${esc(p.estado || 'pendiente')}"><span class="dot"></span>${esc(ESTADO_CLIENTE[p.estado] || 'En desarrollo')}</span>${p.sinLeer ? `<span class="tag soon">${ic('chat')}${p.sinLeer} ${p.sinLeer === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>` : ''}</div>
+    <div class="meta">${p.version ? `<span>Actualizado ${esc(fmtRel(p.version.fecha))}</span>` : '<span>Aún sin versión para revisar</span>'}${est}</div>
+  </article>`;
+}
+function pintarPortal(inicial) {
+  const c = PT.cliente || {};
+  const nombreC = String(c.contacto || '').trim().split(/\s+/)[0] || '';
+  $('#ptT').textContent = nombreC ? `Hola, ${nombreC}` : (c.nombre || 'Tus proyectos');
+  const lista = [...PT.proyectos.values()].sort((a, b) => ((b.estado === 'revision') - (a.estado === 'revision')) || (b.actualizado || 0) - (a.actualizado || 0));
+  const rev = lista.filter(p => p.estado === 'revision' && p.version && !aprobacionDe(p)).length;
+  $('#ptS').innerHTML = lista.length
+    ? `Estos son los proyectos de <b>${esc(c.nombre || '')}</b> con ${esc(c.empresa || 'VDN Value')}. Ábrelos para verlos en vivo, dejarnos comentarios o aprobar cada versión.${rev ? ` Tienes <b>${rev} ${rev === 1 ? 'proyecto listo' : 'proyectos listos'}</b> para revisar.` : ''}`
+    : `Aquí verás los proyectos de <b>${esc(c.nombre || '')}</b> con ${esc(c.empresa || 'VDN Value')}.`;
+  const cont = $('#ptLista');
+  if (cont.querySelector('.skel')) cont.innerHTML = '';
+  morph(cont, lista.length
+    ? `<div class="pt-grid" data-k="pt-grid">${lista.map(tarjetaPortal).join('')}</div>`
+    : '<div class="pt-vacio" data-k="pt-vacio"><b>Todavía no hay proyectos para revisar</b><span>Cuando el equipo tenga algo listo para ti, aparecerá en esta página.</span></div>', { animar: !inicial, alEntrar: (el, i) => MOV.blurIn(el, i * CASCADA.tarjetas) });
+  if (inicial) {
+    MOV.cardIn($('#ptHero'), 0.05, [$('#ptT'), $('#ptS'), $('#ptHero .pt-pie')], 0.12);
+    $$('#ptLista .card, #ptLista .pt-vacio').forEach((el, i) => MOV.blurIn(el, 0.25 + i * CASCADA.tarjetas));
+  }
+}
+function portalAbrir(pid) {
+  const p = PT.proyectos.get(pid); if (!p) return;
+  PT.abierto = pid; S.detalle = pid; PT.msgs = []; PT.verVista = p.version ? p.version.id : null;
+  const det = $('#detalle');
+  cancelarCierreDetalle();
+  det.hidden = false; det.classList.add('portal'); det.classList.remove('demo');
+  document.body.classList.add('con-detalle');
+  $('#dNombre').value = p.nombre; $('#dNombre').readOnly = true;
+  $('#ptDesk').hidden = false;
+  $('#ptMsgs').innerHTML = ''; $('#ptTexto').value = '';
+  $('#ptVer')._html = null;
+  pintarPtVer(true);
+  verVersion(p);
+  cargarMsgsPortal();
+  animarAbrirDetalle(false);
+  MOV.cardIn($('#ptDesk'), 0.27, [$('#ptVer'), $('#ptChat'), $('#fPtMsg')], 0.12, CASCADA.items);
+}
+function portalCerrar(rapido) {
+  PT.abierto = null; S.detalle = null; tokenVisor++;
+  document.body.classList.remove('con-detalle');
+  const fin = () => { V.limpiar(); const d = $('#detalle'); d.hidden = true; d.classList.remove('expand', 'portal'); $('#ptDesk').hidden = true; };
+  if (rapido) fin(); else animarCerrarDetalle(fin);
+}
+/* La caja de revisión no se repinta mientras el cliente escribe los cambios que pide. */
+function pintarPtVer(forzar) {
+  const p = PT.proyectos.get(PT.abierto); if (!p) return;
+  const box = $('#ptVer');
+  const escribiendo = !forzar && (($('#ptCambios') && !$('#ptCambios').hidden) || (document.activeElement && document.activeElement.id === 'ptCambiosTxt'));
+  if (escribiendo) return;
+  let html;
+  if (!p.version) html = '<section class="caja"><h3 class="sec-t">Revisión</h3><p class="nota-cli">Todavía no hay una versión para revisar. Te avisamos cuando esté lista.</p></section>';
+  else {
+    const ap = aprobacionDe(p), aprobada = ap && ap.tipo === 'aprobado';
+    const estado = ap ? (aprobada ? `Aprobaste esta versión ${fmtRel(ap.fecha)}. ¡Gracias!` : `Pediste cambios ${fmtRel(ap.fecha)}. El equipo ya está en eso; te avisamos cuando haya una versión nueva.`) : 'Revísala con calma. Si está bien, apruébala. Si algo no te convence, pide cambios.';
+    html = `<section class="caja pt-aprob${aprobada ? ' pt-aprobada' : ''}"><div class="row"><span class="ver">v${Number(p.version.n)}</span><b>Versión actual</b><span class="muted" style="font-size:12.5px">${esc(fmtRel(p.version.fecha))}</span></div>
+      <p class="nota-cli">${esc(estado)}</p>
+      ${aprobada ? '' : `<div class="row" id="ptBotones"><button type="button" class="btn btn-ink" data-pt="aprobar">${ic('check')}Aprobar esta versión</button><button type="button" class="btn" data-pt="cambios">${ic('lapiz')}Pedir cambios</button></div>
+      <div class="pt-cambios" id="ptCambios" hidden><textarea class="textarea" id="ptCambiosTxt" maxlength="4000" placeholder="Cuéntanos qué hay que cambiar: textos, colores, secciones…" aria-label="Cambios que necesitas"></textarea><div class="row" style="justify-content:flex-end"><button type="button" class="btn btn-sm" data-pt="cambios-no">Cancelar</button><button type="button" class="btn btn-sm btn-ink" data-pt="cambios-si">Enviar cambios</button></div></div>`}</section>`;
+  }
+  if (box._html !== html) { box._html = html; box.innerHTML = html; }
+}
+async function cargarMsgsPortal(silencioso) {
+  const pid = PT.abierto; if (!pid) return;
+  try {
+    const r = await apiPortal('portalMensajes', { query: { proyecto: pid } });
+    if (PT.abierto !== pid) return;
+    PT.msgs = (r.mensajes || []).map(m => Object.assign(m, { fecha: aLocal(m.fecha) }));
+    const c = PT.cliente || {};
+    const html = PT.msgs.length ? PT.msgs.map(m => {
+      const badge = m.tipo === 'aprobado' ? `<span class="pill" style="--c:var(--ok)">${ic('check')}Aprobada la v${Number(m.versionN) || '?'}</span>` : m.tipo === 'cambios' ? `<span class="pill" style="--c:var(--warn)">${ic('lapiz')}Cambios · v${Number(m.versionN) || '?'}</span>` : '';
+      return `<div class="nota${m.mio ? ' mia' : ''}" style="--m:${m.mio ? 'var(--st-progreso)' : 'var(--st-revision)'}" data-k="pm-${esc(m.id)}"><div class="nota-h"><b>${esc(m.mio ? 'Tú' : m.autor)}</b><time>${esc(fmtRel(m.fecha))}</time>${badge}</div><p class="nota-t">${esc(m.texto)}</p></div>`;
+    }).join('') : `<p class="empty-small" data-k="pm-0">¿Dudas o comentarios? Escríbenos aquí. El equipo de ${esc(c.empresa || 'VDN Value')} te responde en este mismo lugar.</p>`;
+    const cont = $('#ptMsgs'), abajo = cont.scrollHeight - cont.scrollTop - cont.clientHeight < 60;
+    morph(cont, html, { animar: !!silencioso, alEntrar: (el) => MOV.burbuja(el) });
+    if (!silencioso || abajo) cont.scrollTop = cont.scrollHeight;
+    const p = PT.proyectos.get(pid);
+    if (p && p.sinLeer) { p.sinLeer = 0; apiPortal('portalLeidos', { datos: { proyectoId: pid } }).catch(() => null); }
+  } catch (e) { if (!silencioso && e.estado !== 403) toast(mensajeError(e)); }
+}
+async function enviarPortal(tipo, texto) {
+  const p = PT.proyectos.get(PT.abierto); if (!p) return false;
+  try {
+    await apiPortal('portalEnviar', { datos: { proyectoId: p.id, tipo, texto, versionId: p.version ? p.version.id : null } });
+    const a = document.activeElement; if (a && $('#ptVer').contains(a)) a.blur();
+    PT.v = null;
+    await portalRefrescar();
+    pintarPtVer(true);
+    await cargarMsgsPortal();
+    return true;
+  } catch (e) { if (e.estado !== 403) toast(mensajeError(e)); return false; }
+}
+function enlazarPortal() {
+  document.addEventListener('click', async (e) => {
+    if (!S.portal) return;
+    const t = e.target;
+    const ab = t.closest('[data-pt-abrir]');
+    if (ab) { portalAbrir(ab.dataset.ptAbrir); return; }
+    const b = t.closest('[data-pt]');
+    if (!b || b.disabled) return;
+    const a = b.dataset.pt;
+    if (a === 'aprobar') { b.disabled = true; const ok = await enviarPortal('aprobado', ''); if (b.isConnected) b.disabled = false; if (ok) toast('¡Gracias! Le avisamos al equipo que aprobaste esta versión.'); }
+    if (a === 'cambios') { $('#ptBotones').hidden = true; $('#ptCambios').hidden = false; $('#ptCambiosTxt').focus(); }
+    if (a === 'cambios-no') { $('#ptCambios').hidden = true; $('#ptBotones').hidden = false; }
+    if (a === 'cambios-si') {
+      const tx = $('#ptCambiosTxt').value.trim();
+      if (!tx) { $('#ptCambiosTxt').focus(); toast('Cuéntanos qué hay que cambiar.'); return; }
+      b.disabled = true;
+      const ok = await enviarPortal('cambios', tx);
+      if (b.isConnected) b.disabled = false;
+      if (ok) toast('Listo. El equipo ya recibió los cambios que pediste.');
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (!S.portal) return;
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-pt-abrir]')) { e.preventDefault(); portalAbrir(e.target.dataset.ptAbrir); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target.id === 'ptTexto') { e.preventDefault(); $('#fPtMsg').requestSubmit(); }
+  });
+  $('#fPtMsg').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ta = $('#ptTexto'), tx = ta.value.trim();
+    if (!tx) { ta.focus(); return; }
+    const b = $('#fPtMsg button[type="submit"]'); b.disabled = true;
+    if (await enviarPortal('texto', tx)) ta.value = '';
+    b.disabled = false;
+  });
+  $('#ptSalir').addEventListener('click', async () => {
+    try { await api('portalSalir', { datos: {} }); } catch (e) { /* igual se cierra aquí */ }
+    portalAviso('Saliste de tu portal', 'Para volver a entrar, usa el enlace que te envió el equipo.');
+  });
+}
 
 /* =====================================================================
    Ventanas, usuario y eventos
@@ -2710,8 +4485,8 @@ function ocultarCapaLogin() {
 /* =====================================================================
    Transiciones del tablero (carga inicial, vistas, abrir y cerrar proyecto)
    ===================================================================== */
-function tableroVisible() { return !S.detalle && !loginVisible() && !$('#tablero').classList.contains('retirado'); }
-const partesTablero = () => [$('#hero'), $('#estados'), $('#principal .toolbar'), $('#vistaProyectos'), $('#lateral')].filter(Boolean);
+function tableroVisible() { return C.seccion === 'proyectos' && !S.detalle && !loginVisible() && !$('#tablero').classList.contains('retirado'); }
+const partesTablero = () => partesSeccion(C.seccion);
 function entrarElemento(el, i = 0) {
   if (el.classList.contains('card')) { MOV.blurIn(el, i * CASCADA.items); const m = el.querySelector('.meter i'); if (m) MOV.relleno(m, 0.25 + i * CASCADA.items); }
   else if (el.tagName === 'TR') MOV.fila(el, i * CASCADA.filas);
@@ -2791,14 +4566,15 @@ function retirarTablero() {
   clearTimeout(ANIM.retiro);
   const partes = partesTablero();
   partes.forEach((el, i) => MOV.salida(el, i * CASCADA.salida, null, true));
-  ANIM.retiro = setTimeout(() => { $('#tablero').classList.add('retirado'); partes.forEach(detener); }, 450);
+  const main = mainDe(C.seccion);
+  ANIM.retiro = setTimeout(() => { main.classList.add('retirado'); partes.forEach(detener); }, 450);
 }
 function volverTablero() {
   clearTimeout(ANIM.retiro);
-  const tab = $('#tablero');
+  const tab = mainDe(C.seccion);
   const estaba = tab.classList.contains('retirado') || partesTablero().some(el => { const m = vivas.get(el); return m && Object.keys(m).length; });
   tab.classList.remove('retirado');
-  if (!ANIM.listo || !estaba) return;
+  if (!(C.seccion === 'proyectos' ? ANIM.listo : C.entro[C.seccion]) || !estaba) return;
   partesTablero().forEach((el, i) => MOV.vuelta(el, 0.12 + i * CASCADA.tarjetas));
 }
 /* Abrir proyecto: el tablero se difumina en orden de lectura y el proyecto se materializa encima (se solapan). */
@@ -2813,7 +4589,7 @@ function animarAbrirDetalle(desdeTablero) {
     const panel = $('#tp-' + S.tab);
     MOV.cardIn(desk, 0.27, [$('#detalle .tabs')].concat(panel ? Array.from(panel.children).filter(x => !x.hidden) : []), 0.12, CASCADA.items);
   }
-  requestAnimationFrame(() => { moverIndicador($('.tabs'), $('.tab[aria-selected="true"]'), false); moverIndicador($('#vDisp'), $('#vDisp [aria-pressed="true"]'), false); });
+  requestAnimationFrame(() => { moverIndicador($('#detalle .tabs'), $('#detalle .tab[aria-selected="true"]'), false); moverIndicador($('#vDisp'), $('#vDisp [aria-pressed="true"]'), false); });
   if (desdeTablero) retirarTablero();
 }
 function animarCerrarDetalle(fin) {
@@ -2858,11 +4634,13 @@ function mostrarLogin(msg) {
 }
 function ocultarLogin() { ocultarCapaLogin(); }
 function olvidarSesion() {
-  S.yo = null; S.esAdmin = false; S.puedeSubir = false; S.puedeBorrar = false; S.v = null;
+  S.yo = null; S.esAdmin = false; S.puedeSubir = false; S.puedeBorrar = false; S.v = null; S.yoCorreo = '';
   clearTimeout(sondeo);
   if (S.detalle) cerrarDetalle();
+  crmOlvidar();
 }
 function sesionTerminada(msg) {
+  if (S.portal) { portalVencido(); return; }
   if (!S.yo) return;
   olvidarSesion();
   mostrarLogin(msg || 'Tu sesión terminó. Vuelve a entrar.');
@@ -2898,6 +4676,7 @@ function alternarMenu() {
   if (!S.yo) return mostrarLogin();
   $('#menuWho').innerHTML = `${av(S.yo)}<span><b>${esc(nombre(S.yo))}</b><br><span class="muted" style="font-size:12px">Usuario: ${esc(S.yo)}${S.esAdmin ? ' · administrador' : ''}</span></span>`;
   $('#menuAccesos').hidden = !S.esAdmin;
+  $('#menuCorreo').hidden = !S.esAdmin;
   const r = $('#btnYo').getBoundingClientRect();
   m.style.top = Math.round(r.bottom + 6) + 'px';
   m.style.right = Math.max(8, Math.round(document.documentElement.clientWidth - r.right)) + 'px';
@@ -2962,8 +4741,8 @@ function copiar(texto, el) {
 
 function enlazar() {
   $$('[data-ic]').forEach(el => { el.outerHTML = ic(el.dataset.ic); });
-  if (vigiaIndicadores) ['#segVista', '.tabs'].forEach(x => vigiaIndicadores.observe($(x)));
-  $('#marca').addEventListener('click', (e) => { e.preventDefault(); if (S.detalle) cerrarDetalle(); });
+  if (vigiaIndicadores) ['#segVista', '#detalle .tabs'].forEach(x => vigiaIndicadores.observe($(x)));
+  $('#marca').addEventListener('click', (e) => { e.preventDefault(); if (S.portal) { if (PT.abierto) portalCerrar(); return; } if (S.detalle) cerrarDetalle(); });
   $('#btnYo').addEventListener('click', (e) => { e.stopPropagation(); alternarMenu(); });
   $('#fLogin').addEventListener('submit', entrar);
   $('#fClave').addEventListener('submit', cambiarClave);
@@ -2974,6 +4753,7 @@ function enlazar() {
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (!$('#menuYo').hidden && !t.closest('#menuYo')) cerrarMenu();
+    if (crmClick(e, t) || versionesClick(e, t)) return;
     const acc = t.closest('[data-accion]');
     if (acc) {
       const a = acc.dataset.accion;
@@ -3031,7 +4811,7 @@ function enlazar() {
     if (bn) { const id = bn.dataset.borrarNota; S.notas = S.notas.filter(n => n.id !== id); pintar(); return guardar(() => api('borrarNota', { datos: { id } })); }
     const bt = t.closest('[data-borrar-tiempo]');
     if (bt) { const id = bt.dataset.borrarTiempo; S.tiempos = S.tiempos.filter(x => x.id !== id); pintar(); return guardar(() => api('borrarTiempo', { datos: { id } })); }
-    const tb = t.closest('.tab');
+    const tb = t.closest('#detalle .tab');
     if (tb) return selTab(tb.dataset.tab);
     if (t.closest('[data-cerrar]')) { const m = t.closest('.modal'); if (m && m.id === 'mSubir') Sub.cerrar(); else if (m) cerrarModal('#' + m.id); }
   });
@@ -3041,6 +4821,7 @@ function enlazar() {
       if (!$('#mSubir').hidden) return Sub.cerrar();
       if (!$('#mClave').hidden) return cerrarModal('#mClave');
       if (!$('#mAccesos').hidden) return cerrarModal('#mAccesos');
+      if (crmEscape()) return;
       if (!$('#vPop').hidden && !$('#vPop')._cerrando) { cerrarPopover($('#vPop')); return; }
       if ($('#detalle').classList.contains('expand')) { $('#detalle').classList.remove('expand'); V.pintarBarra(); return requestAnimationFrame(() => V.ajustar()); }
     }
@@ -3049,6 +4830,7 @@ function enlazar() {
   });
   document.addEventListener('change', (e) => {
     const t = e.target;
+    if (crmChange(e, t)) return;
     if (t.matches('[data-estado-de]')) return cambiarEstado(t.dataset.estadoDe, t.value);
     if (t.matches('[data-resolver]')) {
       const id = t.dataset.resolver, n = S.notas.find(x => x.id === id);
@@ -3066,7 +4848,7 @@ function enlazar() {
   vista.addEventListener('drop', (e) => { const z = e.target.closest('[data-soltar]'); if (!z) return; e.preventDefault(); z.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'); if (id) cambiarEstado(id, z.dataset.soltar); });
 
   /* Detalle */
-  $('#dVolver').addEventListener('click', () => cerrarDetalle());
+  $('#dVolver').addEventListener('click', () => (S.portal ? portalCerrar() : cerrarDetalle()));
   $('#dEstado').addEventListener('change', (e) => cambiarEstado(S.detalle, e.target.value));
   $('#dEncargado').addEventListener('change', (e) => cambiarEncargado(S.detalle, e.target.value));
   $('#dNombre').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
@@ -3117,9 +4899,13 @@ function enlazar() {
   setInterval(() => { const ahora = Date.now(); $$('[data-desde]').forEach(el => { el.textContent = fmtReloj(ahora - Number(el.dataset.desde)); }); }, 1000);
   setInterval(() => { if (!document.hidden) pintar(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.yo) { refrescar(); programarSondeo(); } });
+  $('#fCli').addEventListener('change', (e) => { const v = e.target.value || null; const p = S.proyectos.get(S.detalle); if (p && (p.clienteId || null) !== v) cambiarCampo(S.detalle, { clienteId: v }, { tipo: 'cliente', a: v || '' }); });
+  crmEnlazar();
 }
 
 V.init();
 enlazar();
+enlazarPortal();
+if (TOKEN_PORTAL) prepararPortal(); else crmRuta(location.hash.slice(1));
 pintar();
 conectar().catch((e) => { console.error(e); modoSinDatos(mensajeError(e)); });

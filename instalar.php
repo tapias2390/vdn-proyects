@@ -207,6 +207,8 @@ if (!$instalado && isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD
                 'base' => $v['base'],
                 'usuario' => $v['usuario'],
                 'clave' => $v['clave'],
+                'url' => $urlPanel,
+                'key' => bin2hex(random_bytes(32)),
             ]);
             $configEscrito = @file_put_contents(VT_ENV, $textoConfig, LOCK_EX) === strlen($textoConfig);
             if ($configEscrito) {
