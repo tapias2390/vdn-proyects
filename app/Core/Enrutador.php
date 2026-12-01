@@ -22,8 +22,8 @@ final class Enrutador
         if ($ruta && $ruta['post'] && $peticion->metodo !== 'POST') {
             Respuesta::error('Método no permitido.', 405);
         }
-        /* subirParte recibe binario, no JSON. */
-        if ($peticion->metodo === 'POST' && $accion !== 'subirParte') {
+        /* subirParte y negociosImportar reciben binario, no JSON. */
+        if ($peticion->metodo === 'POST' && $accion !== 'subirParte' && $accion !== 'negociosImportar') {
             $peticion->leerCuerpoJson();
         }
 

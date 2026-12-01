@@ -86,4 +86,19 @@ return [
     'contenidoCrear' => vt_ruta('ContenidoController', 'crear', true),
     'contenidoBorrar' => vt_ruta('ContenidoController', 'borrar', true),
     'contenidoArchivo' => vt_ruta('ContenidoController', 'archivo', false, false),
+
+    // Base de datos de negocios: importar Excel, campañas por WhatsApp o correo y prospectos
+    'negocios' => vt_ruta('NegocioController', 'listar', false),
+    'negociosImportar' => vt_ruta('NegocioController', 'importar', true),
+    'negocioGuardar' => vt_ruta('NegocioController', 'guardar', true),
+    'negociosEstado' => vt_ruta('NegocioController', 'estado', true),
+    'negociosBorrar' => vt_ruta('NegocioController', 'borrar', true),
+    'importacionBorrar' => vt_ruta('NegocioController', 'borrarImportacion', true),
+    'campanaCrear' => vt_ruta('NegocioController', 'crearCampana', true),
+    'campanaEnviar' => vt_ruta('NegocioController', 'enviarCampana', true),
+    'campanaMarcar' => vt_ruta('NegocioController', 'marcarCampana', true),
+    'campanaBorrar' => vt_ruta('NegocioController', 'borrarCampana', true),
+    'envioMarcar' => vt_ruta('NegocioController', 'marcarEnvio', true),
+    'negocioRespuesta' => vt_ruta('NegocioController', 'respuesta', true),
+    'negocioACliente' => vt_ruta('NegocioController', 'aCliente', true),
 ];

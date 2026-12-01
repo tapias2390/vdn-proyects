@@ -8,8 +8,9 @@
 
 if (!defined('VT_VERSION_ESQUEMA')) {
     /* 3: tabla vt_publicaciones (sección Contenido: reels, carruseles e historias).
-       4: una pieza es única por mes + cuenta + formato + código (el carrusel C5 y el reel C5 conviven). */
-    define('VT_VERSION_ESQUEMA', 4);
+       4: una pieza es única por mes + cuenta + formato + código (el carrusel C5 y el reel C5 conviven).
+       5: base de datos de negocios (vt_negocios, vt_importaciones, vt_campanas, vt_envios). */
+    define('VT_VERSION_ESQUEMA', 5);
 }
 
 function vt_esquema($dialecto)
@@ -117,6 +118,31 @@ function vt_esquema($dialecto)
             "estado VARCHAR(12) NOT NULL DEFAULT 'listo'", 'publicado_en BIGINT NULL', 'publicado_por VARCHAR(40) NULL',
             'notas TEXT NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
         ], [['mes, cuenta, formato, pieza', true], ['mes, fecha', false]]],
+        /* ---- Base de datos de negocios: importados de Excel, campañas por WhatsApp o correo y prospectos ---- */
+        'vt_negocios' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(160) NOT NULL', 'tipo VARCHAR(80) NULL', 'zona VARCHAR(80) NULL',
+            'ciudad VARCHAR(80) NULL', "pais VARCHAR(2) NOT NULL DEFAULT 'ES'", 'direccion VARCHAR(200) NULL', 'telefono VARCHAR(40) NULL',
+            'correo VARCHAR(160) NULL', 'web VARCHAR(200) NULL', 'instagram VARCHAR(120) NULL', 'contacto VARCHAR(120) NULL', 'notas TEXT NULL',
+            "estado VARCHAR(12) NOT NULL DEFAULT 'nuevo'", 'respuesta TEXT NULL', 'respondio_en BIGINT NULL', 'respuesta_campana VARCHAR(40) NULL',
+            'contactado_en BIGINT NULL', 'cliente_id VARCHAR(40) NULL', 'importacion_id VARCHAR(40) NULL',
+            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
+        ], [['importacion_id', false], ['estado', false]]],
+        'vt_importaciones' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'archivo VARCHAR(200) NOT NULL', 'ciudad VARCHAR(80) NULL', 'filas INT NOT NULL DEFAULT 0',
+            'nuevos INT NOT NULL DEFAULT 0', 'actualizados INT NOT NULL DEFAULT 0', 'omitidos INT NOT NULL DEFAULT 0',
+            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL',
+        ], []],
+        'vt_campanas' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(120) NOT NULL', "canal VARCHAR(10) NOT NULL DEFAULT 'whatsapp'",
+            "via VARCHAR(12) NOT NULL DEFAULT 'manual'", 'asunto VARCHAR(200) NULL', 'texto TEXT NOT NULL',
+            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
+        ], []],
+        'vt_envios' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'campana_id VARCHAR(40) NOT NULL', 'negocio_id VARCHAR(40) NOT NULL',
+            "canal VARCHAR(10) NOT NULL DEFAULT 'whatsapp'", 'destino VARCHAR(160) NULL', 'mensaje TEXT NULL',
+            "estado VARCHAR(12) NOT NULL DEFAULT 'pendiente'", 'error VARCHAR(255) NULL', 'enviado_en BIGINT NULL', 'enviado_por VARCHAR(40) NULL',
+            'creado BIGINT NOT NULL',
+        ], [['campana_id', false], ['negocio_id', false]]],
     ];
     $sql = [];
     foreach ($tablas as $tabla => $def) {

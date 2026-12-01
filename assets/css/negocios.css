@@ -1,0 +1,107 @@
+/* Clientes › Base de datos: negocios, envíos y prospectos.
+   Usa los tokens y componentes de app.css (kpi, pill, cli-lista, sheet, side). */
+
+/* Pestañas «Mis clientes / Base de datos» y «Negocios / Envíos / Prospectos» */
+.nb-sub { display: flex; width: max-content; gap: 2px; padding: 4px; margin-bottom: 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); box-shadow: inset 0 1px 2px rgb(18 21 26 / .06); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.nb-sub::-webkit-scrollbar { display: none; }
+.nb-sub button { border: 0; background: none; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-weight: 600; font-size: 12.5px; white-space: nowrap; transition: color .2s, background-color .2s, box-shadow .2s, transform .15s var(--ease-out); }
+.nb-sub button .ic { width: 15px; height: 15px; }
+.nb-sub button[aria-pressed="true"] { color: var(--fg); background: var(--surface); box-shadow: var(--hl), 0 2px 6px -2px rgb(18 21 26 / .14), 0 0 0 1px var(--line); }
+.nb-sub button:active { transform: scale(.96); }
+@media (hover: hover) { .nb-sub button:not([aria-pressed="true"]):hover { color: var(--fg-2); background: var(--nav-hover); } }
+.nb-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center; font: 600 10.5px/1 var(--font-mono); font-variant-numeric: tabular-nums; background: var(--surface-2); color: var(--fg-2); box-shadow: inset 0 0 0 1px var(--line); }
+.nb-n[hidden] { display: none; }
+.nb-n-ok { background: var(--ok); color: #fff; box-shadow: none; }
+.nb-n-warn { background: color-mix(in srgb, var(--st-ajustes) 16%, var(--surface)); color: var(--st-ajustes); box-shadow: none; }
+.nb-tabs { margin: 2px 0 14px; }
+
+/* KPI pulsado (filtro activo) */
+#nbKpis .kpi[aria-pressed="true"] { background: color-mix(in oklab, var(--c) 8%, var(--surface)); border-color: color-mix(in oklab, var(--c) 55%, var(--glass-line)); box-shadow: var(--hl), 0 0 0 1.5px color-mix(in oklab, var(--c) 45%, transparent), 0 14px 30px -18px color-mix(in oklab, var(--c) 55%, transparent); }
+
+.nb-main { display: grid; gap: 10px; align-content: start; }
+
+/* Línea con el total y acciones de la lista */
+.nb-linea { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 2px 4px; font-size: 13px; color: var(--fg-2); }
+.nb-linea .row { gap: 4px; }
+
+/* Barra de selección */
+.nb-barra { position: sticky; top: 76px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px 10px 16px; border-radius: 18px; background: color-mix(in oklab, var(--st-progreso) 9%, var(--surface)); border: 1px solid color-mix(in oklab, var(--st-progreso) 35%, var(--glass-line)); box-shadow: var(--hl), 0 14px 30px -20px color-mix(in oklab, var(--st-progreso) 70%, transparent); font-size: 13px; }
+.nb-barra .row { gap: 6px; }
+
+/* Filas: mismas bases que la lista de clientes, con columnas propias */
+.nb-fila { display: grid; gap: 12px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; position: relative; }
+.nb-fila:last-child { border-bottom: 0; }
+.nb-fila:not(.nb-cab)::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c, transparent); opacity: .85; }
+.nb-cab { font: 600 11px var(--font-ui); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); padding-block: 10px; }
+.nb-neg { grid-template-columns: 26px minmax(0, 2fr) minmax(0, 1.6fr) minmax(0, .8fr) 118px 76px; cursor: pointer; transition: background-color .15s; }
+.nb-pro { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.7fr) minmax(0, .8fr) 112px 164px; }
+.nb-env { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.8fr) minmax(0, .7fr) 104px 196px; }
+.nb-cab.nb-neg { cursor: default; }
+@media (hover: hover) { .nb-neg:not(.nb-cab):hover, .nb-pro:hover, .nb-env:hover { background: var(--row-hover); } }
+.nb-neg.sel { background: color-mix(in oklab, var(--st-progreso) 7%, var(--surface)); }
+.nb-neg:focus-visible { outline-offset: -2px; }
+.nb-fila .cli-n b { display: block; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-fila .sub { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-av { width: 32px; height: 32px; font-size: 11.5px; --m: var(--m2); }
+.nb-check { display: grid; place-items: center; cursor: pointer; }
+.nb-check input, .nb-cab input { width: 16px; height: 16px; accent-color: var(--st-progreso); cursor: pointer; margin: 0; }
+.nb-cont { display: grid; gap: 2px; min-width: 0; }
+.nb-dato { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--fg-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-dato .ic { width: 13px; height: 13px; flex: none; color: var(--muted); }
+.nb-cuando { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-resp { min-width: 0; }
+.nb-resp b { display: block; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-acc { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.nb-acc .btn-sm:not(.btn-icon) { white-space: nowrap; }
+.nb-err { color: var(--danger) !important; margin-top: 2px; }
+.nb-mas { display: flex; justify-content: center; padding: 6px 0 2px; }
+
+/* Panel de la campaña elegida en Envíos */
+.nb-camp-panel { display: grid; gap: 10px; padding: 14px 16px; border-radius: 18px; background: var(--surface); border: 1px solid var(--glass-line); box-shadow: var(--hl), var(--shadow); }
+.nb-camp-panel b { font-size: 14.5px; }
+.nb-camp-panel .sub { display: block; color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.nb-camp-panel .row { gap: 6px; flex-wrap: wrap; }
+
+/* Lateral: campañas con barra de progreso e importaciones */
+.nb-plist li { grid-template-columns: 26px minmax(0, 1fr) auto; }
+.nb-plist .sq { width: 26px; height: 26px; border-radius: 9px; }
+.nb-plist .sq .ic { width: 14px; height: 14px; }
+.nb-prog { display: block; height: 4px; margin-top: 7px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.nb-prog i { display: block; height: 100%; border-radius: inherit; background: var(--c); transition: width .5s var(--ease-out); }
+.nb-ok { color: var(--ok); font-weight: 600; }
+.nb-ok .ic { width: 15px; height: 15px; }
+.nb-imp { cursor: default !important; }
+
+/* Importar */
+.nb-drop { position: relative; display: grid; justify-items: center; gap: 6px; padding: 26px 16px; border: 1.5px dashed var(--line-2); border-radius: 18px; background: var(--surface-2); text-align: center; cursor: pointer; transition: border-color .2s, background-color .2s; }
+.nb-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.nb-drop .ic { width: 22px; height: 22px; color: var(--st-progreso); }
+.nb-drop.over, .nb-drop:focus-within { border-color: var(--st-progreso); background: color-mix(in oklab, var(--st-progreso) 7%, var(--surface)); }
+.nb-drop .muted { font-size: 12.5px; overflow-wrap: anywhere; }
+.nb-ayuda { margin: 0; font-size: 12.5px; line-height: 1.5; }
+.nb-ok-box { margin: 0; padding: 10px 13px; border-radius: 14px; font-size: 12.5px; background: color-mix(in srgb, var(--ok) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--ok) 28%, var(--line)); color: var(--fg-2); overflow-wrap: anywhere; }
+
+/* Vista previa del mensaje de la campaña */
+.nb-previa { display: grid; gap: 6px; font-size: 12.5px; }
+.nb-burbuja { justify-self: start; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 13px; border-radius: 16px 16px 16px 4px; background: color-mix(in oklab, var(--ok) 12%, var(--surface)); border: 1px solid color-mix(in oklab, var(--ok) 25%, var(--line)); color: var(--fg); font-size: 13px; line-height: 1.45; }
+#nnAcciones { gap: 6px; flex-wrap: wrap; }
+#nnAcciones:empty { display: none; }
+#nnHistorial { display: grid; gap: 6px; }
+
+/* Pantallas medianas y móvil: las filas se apilan */
+@media (max-width: 1100px) {
+  .nb-neg { grid-template-columns: 26px minmax(0, 1fr) auto; }
+  .nb-neg > .nb-cont, .nb-neg > .nb-cuando { display: none; }
+  .nb-neg > :nth-child(5) { grid-column: 2; }
+  .nb-neg > .nb-acc { grid-column: 3; grid-row: 1; }
+  .nb-cab.nb-neg > :nth-child(3), .nb-cab.nb-neg > :nth-child(4), .nb-cab.nb-neg > :nth-child(5) { display: none; }
+  .nb-pro, .nb-env { grid-template-columns: minmax(0, 1fr) auto; }
+  .nb-pro > .nb-resp, .nb-env > .nb-resp { grid-column: 1 / -1; grid-row: 2; }
+  .nb-pro > .nb-cuando, .nb-env > .nb-cuando { display: none; }
+  .nb-pro > .nb-acc, .nb-env > .nb-acc { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  .nb-cab.nb-pro, .nb-cab.nb-env { display: none; }
+}
+@media (max-width: 640px) {
+  .nb-barra { top: 64px; }
+  .nb-sub button { padding: 0 11px; }
+}

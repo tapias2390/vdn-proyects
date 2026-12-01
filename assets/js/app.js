@@ -72,6 +72,7 @@ const ICONOS = {
   arriba: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   calendario: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   pulso: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  base: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
 };
 const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
 
@@ -3157,15 +3158,17 @@ function pintarNav(animarlo) {
   const nav = $('#navSec'); if (!nav) return;
   const ver = !!S.yo && !S.sinDb;
   if (nav.hidden === ver) nav.hidden = !ver;
-  $$('#navSec [data-seccion]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.seccion === C.seccion)));
-  if (ver) moverIndicador(nav, $(`#navSec [data-seccion="${C.seccion}"]`), animarlo !== false && !reducido());
+  /* Base de datos (negocios) es una pestaña dentro de Clientes: la barra marca Clientes. */
+  const enNav = C.seccion === 'negocios' ? 'clientes' : C.seccion;
+  $$('#navSec [data-seccion]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.seccion === enNav)));
+  if (ver) moverIndicador(nav, $(`#navSec [data-seccion="${enNav}"]`), animarlo !== false && !reducido());
   const n = urgentes(true).length + (CRM_X.avisos() || 0);
   const nb = $('#nbClientes');
   if (nb) { nb.hidden = !n; if (n) ponerTexto(nb, String(n > 99 ? '99+' : n)); nb.title = n ? `${n} ${n === 1 ? 'aviso' : 'avisos'}: seguimientos para hoy o vencidos${CRM_X.portal ? ' y mensajes de clientes' : ''}` : ''; }
 }
 function pintarCrm() {
   pintarNav(false);
-  if (C.seccion === 'clientes') pintarClientes();
+  if (C.seccion === 'clientes') { pintarClientes(); if (MODULOS.negocios) MODULOS.negocios.enClientes(); }
   if (C.seccion === 'ventas') pintarVentas();
   if (MODULOS[C.seccion]) MODULOS[C.seccion].pintar();
   if ((C.seccion === 'clientes' || C.seccion === 'ventas') && !C.pintandoSeccion && !C.entro[C.seccion] && seccionVisible(C.seccion) && (C.listo || S.sinDb)) entradaSeccion(C.seccion);
@@ -4238,7 +4241,7 @@ function prepararPortal() {
   S.portal = true; S.cargando = false;
   document.body.classList.add('modo-portal');
   $('#login').hidden = true; document.body.classList.remove('con-login');
-  ['#tablero', '#crm', '#ventas'].forEach(x => { $(x).hidden = true; });
+  ['#tablero', '#crm', '#ventas', '#negocios', '#contenido'].forEach(x => { const el = $(x); if (el) el.hidden = true; });
   $('#portal').hidden = false;
   const v = $('#dVolver'); if (v && v.lastChild && v.lastChild.nodeType === 3) v.lastChild.nodeValue = 'Mis proyectos';
 }

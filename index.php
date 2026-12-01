@@ -29,6 +29,7 @@ function vt_asset($ruta)
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@600;700;800&display=swap">
 <link rel="stylesheet" href="<?php echo vt_asset('assets/css/app.css'); ?>">
 <link rel="stylesheet" href="<?php echo vt_asset('assets/css/contenido.css'); ?>">
+<link rel="stylesheet" href="<?php echo vt_asset('assets/css/negocios.css'); ?>">
 </head>
 <body>
 
@@ -119,7 +120,10 @@ function vt_asset($ruta)
   <div class="dash-grid">
     <div class="ventana" id="crmPrincipal">
       <section class="crm-head">
-        <div class="crm-head-tx"><h1 class="crm-t">Clientes</h1><p class="crm-s" id="crmS">Cargando clientes…</p></div>
+        <div class="crm-head-tx">
+          <div class="nb-sub" role="group" aria-label="Clientes o base de datos"><button type="button" data-seccion="clientes" aria-pressed="true"><span data-ic="users"></span>Mis clientes</button><button type="button" data-seccion="negocios" aria-pressed="false"><span data-ic="base"></span>Base de datos<span class="nb-n" data-nb-total hidden></span></button></div>
+          <h1 class="crm-t">Clientes</h1><p class="crm-s" id="crmS">Cargando clientes…</p>
+        </div>
         <div class="row">
           <button type="button" class="btn" data-accion="plantillas" title="Plantillas de mensajes"><span data-ic="plantilla"></span><span class="btn-label">Plantillas</span></button>
           <button type="button" class="btn btn-ink" data-accion="nuevo-cliente" title="Agregar un cliente"><span data-ic="plus"></span><span class="btn-label">Nuevo cliente</span></button>
@@ -151,6 +155,41 @@ function vt_asset($ruta)
         <ul class="plist" id="crmMsgs"></ul>
       </section>
     </aside>
+  </div>
+</main>
+
+<main class="wrap seccion" id="negocios" hidden aria-label="Base de datos de negocios">
+  <div class="dash-grid">
+    <div class="ventana" id="nbPrincipal">
+      <section class="crm-head">
+        <div class="crm-head-tx">
+          <div class="nb-sub" role="group" aria-label="Clientes o base de datos"><button type="button" data-seccion="clientes" aria-pressed="false"><span data-ic="users"></span>Mis clientes</button><button type="button" data-seccion="negocios" aria-pressed="true"><span data-ic="base"></span>Base de datos<span class="nb-n" data-nb-total hidden></span></button></div>
+          <h1 class="crm-t">Base de datos</h1><p class="crm-s" id="nbS">Cargando la base de datos…</p>
+        </div>
+        <div class="row">
+          <button type="button" class="btn" data-accion="plantillas" title="Plantillas de mensajes"><span data-ic="plantilla"></span><span class="btn-label">Plantillas</span></button>
+          <button type="button" class="btn btn-ink" data-nb="importar" title="Importar negocios desde un Excel o CSV"><span data-ic="upload"></span><span class="btn-label">Importar Excel</span></button>
+        </div>
+      </section>
+      <div class="nb-sub nb-tabs" id="nbTabs" role="group" aria-label="Vista de la base de datos">
+        <button type="button" data-nb="tab" data-tab="negocios" aria-pressed="true"><span data-ic="base"></span>Negocios<span class="nb-n" id="nbTabNegN" hidden></span></button>
+        <button type="button" data-nb="tab" data-tab="envios" aria-pressed="false"><span data-ic="enviar"></span>Envíos<span class="nb-n nb-n-warn" id="nbTabEnvN" hidden></span></button>
+        <button type="button" data-nb="tab" data-tab="prospectos" aria-pressed="false"><span data-ic="estrella"></span>Prospectos<span class="nb-n nb-n-ok" id="nbTabProN" hidden></span></button>
+      </div>
+      <section class="sum" aria-label="Resumen"><div class="states states-4" id="nbKpis" role="group" aria-label="Filtrar"></div></section>
+      <div class="toolbar" id="nbToolbar">
+        <label class="search"><span data-ic="search"></span><input id="nbBuscar" type="search" placeholder="Buscar" aria-label="Buscar" autocomplete="off"></label>
+        <select class="select select-sm" id="nbZona" aria-label="Zona" data-solo="negocios"></select>
+        <select class="select select-sm" id="nbTipo" aria-label="Tipo de negocio" data-solo="negocios"></select>
+        <select class="select select-sm" id="nbContacto" aria-label="Contacto" data-solo="negocios"></select>
+        <select class="select select-sm" id="nbEstado" aria-label="Estado" data-solo="negocios"></select>
+        <select class="select select-sm" id="nbCampana" aria-label="Campaña" data-solo="envios" hidden></select>
+        <select class="select select-sm" id="nbEstadoEnv" aria-label="Estado del envío" data-solo="envios" hidden></select>
+        <select class="select select-sm" id="nbEstadoPro" aria-label="Estado del prospecto" data-solo="prospectos" hidden></select>
+      </div>
+      <div class="dash-main nb-main" id="nbLista"><div class="skel"></div></div>
+    </div>
+    <aside class="side" id="nbLateral" aria-label="Campañas e importaciones"></aside>
   </div>
 </main>
 
@@ -568,10 +607,93 @@ function vt_asset($ruta)
   </form>
 </div>
 
+<div class="modal" id="mNbImportar" hidden role="dialog" aria-modal="true" aria-labelledby="mNbImportarT">
+  <form class="sheet sheet-sm" id="fNbImportar" novalidate>
+    <div class="sheet-h"><h2 id="mNbImportarT">Importar negocios</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <label class="nb-drop" id="niZona"><input type="file" id="niArchivo" accept=".xlsx,.xlsm,.csv,.txt,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"><span data-ic="upload"></span><b>Elige o arrastra el Excel</b><span class="muted" id="niArchivoN">Ningún archivo elegido</span></label>
+      <p class="muted nb-ayuda">Una fila por negocio. La primera fila lleva los títulos: <b>Nombre</b>, Tipo, Zona, Ciudad, Dirección, Teléfono, Correo, Web, Instagram, Contacto, Notas. Si viene de ManyChat con una columna <b>Respuesta</b>, esos negocios pasan a Prospectos. Los repetidos (mismo teléfono, correo o nombre y zona) no se duplican: se completan.</p>
+      <div class="grid2">
+        <label class="field"><span>Ciudad (si el Excel no la trae)</span><input class="input" id="niCiudad" maxlength="80" placeholder="Benalmádena" autocomplete="off"></label>
+        <label class="field"><span>País de los teléfonos</span><select class="select" id="niPais"><option value="ES">España (+34)</option><option value="CO">Colombia (+57)</option><option value="OT">Otro (con indicativo)</option></select></label>
+      </div>
+      <p class="nb-ok-box" id="niResultado" hidden></p>
+      <div class="login-err" id="niError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn" data-cerrar>Cerrar</button><button type="submit" class="btn btn-ink" id="niGuardar">Importar</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mNbCampana" hidden role="dialog" aria-modal="true" aria-labelledby="mNbCampanaT">
+  <form class="sheet" id="fNbCampana" novalidate>
+    <div class="sheet-h"><h2 id="mNbCampanaT">Enviar campaña</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <div class="grid2">
+        <label class="field"><span>Nombre de la campaña</span><input class="input" id="ncNombre" maxlength="120" autocomplete="off"></label>
+        <label class="field"><span>Canal</span><select class="select" id="ncCanal"><option value="whatsapp">WhatsApp</option><option value="correo">Correo</option></select></label>
+        <label class="field full"><span>Cómo se envía</span><select class="select" id="ncVia"></select></label>
+        <label class="field full"><span>Plantilla</span><select class="select" id="ncPlantilla"></select></label>
+      </div>
+      <label class="field" id="ncAsuntoW"><span>Asunto</span><input class="input" id="ncAsunto" maxlength="200" autocomplete="off"></label>
+      <label class="field"><span>Mensaje</span><textarea class="textarea" id="ncTexto" maxlength="4000" rows="6"></textarea></label>
+      <p class="muted nb-ayuda">Se cambian solos por cada negocio: <code id="ncVars"></code></p>
+      <div class="nb-previa" id="ncPrevia"></div>
+      <p class="mm-aviso" id="ncInfo"></p>
+      <div class="login-err" id="ncError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="ncGuardar">Crear campaña</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mNbNegocio" hidden role="dialog" aria-modal="true" aria-labelledby="mNbNegocioT">
+  <form class="sheet" id="fNbNegocio" novalidate>
+    <div class="sheet-h"><h2 id="mNbNegocioT">Negocio</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <div class="row" id="nnAcciones"></div>
+      <label class="field"><span>Nombre del negocio</span><input class="input" id="nn_nombre" maxlength="160" placeholder="Bar Las Palmeras" autocomplete="off"></label>
+      <div class="grid2">
+        <label class="field"><span>Tipo de negocio</span><input class="input" id="nn_tipo" maxlength="80" placeholder="Restaurante" autocomplete="off"></label>
+        <label class="field"><span>Zona</span><input class="input" id="nn_zona" maxlength="80" placeholder="Arroyo de la Miel" autocomplete="off"></label>
+        <label class="field"><span>Ciudad</span><input class="input" id="nn_ciudad" maxlength="80" placeholder="Benalmádena" autocomplete="off"></label>
+        <label class="field"><span>País</span><select class="select" id="nn_pais"><option value="ES">España</option><option value="CO">Colombia</option><option value="OT">Otro</option></select></label>
+        <label class="field"><span>Teléfono o WhatsApp</span><input class="input" id="nn_telefono" type="tel" maxlength="40" placeholder="612 345 678" autocomplete="off"></label>
+        <label class="field"><span>Correo</span><input class="input" id="nn_correo" type="email" maxlength="160" autocomplete="off"></label>
+        <label class="field"><span>Persona de contacto</span><input class="input" id="nn_contacto" maxlength="120" autocomplete="off"></label>
+        <label class="field"><span>Dirección</span><input class="input" id="nn_direccion" maxlength="200" autocomplete="off"></label>
+        <label class="field"><span>Web</span><input class="input" id="nn_web" maxlength="200" autocomplete="off"></label>
+        <label class="field"><span>Instagram</span><input class="input" id="nn_instagram" maxlength="120" placeholder="@negocio" autocomplete="off"></label>
+        <label class="field"><span>Estado</span><select class="select" id="nn_estado"></select></label>
+      </div>
+      <label class="field"><span>Lo que respondió</span><textarea class="textarea" id="nn_respuesta" maxlength="2000" rows="2" placeholder="Si respondió a una campaña, escríbelo aquí"></textarea></label>
+      <label class="field"><span>Notas</span><textarea class="textarea" id="nn_notas" maxlength="4000" rows="2"></textarea></label>
+      <div id="nnHistorial" hidden></div>
+      <div class="login-err" id="nnError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><div class="estado" id="nnBorrarW"></div><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="nnGuardar">Guardar</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mNbRespuesta" hidden role="dialog" aria-modal="true" aria-labelledby="mNbRespT">
+  <form class="sheet sheet-sm" id="fNbRespuesta" novalidate>
+    <div class="sheet-h"><h2 id="mNbRespT">Respuesta</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <p class="muted" id="nrSub" style="margin:0;font-size:13px"></p>
+      <label class="field"><span>¿Qué respondió?</span><textarea class="textarea" id="nrTexto" maxlength="2000" rows="3" placeholder="“Sí, cuéntenme”"></textarea></label>
+      <div class="grid2">
+        <label class="field"><span>Estado</span><select class="select" id="nrEstado"></select></label>
+        <label class="field"><span>Respondió a</span><select class="select" id="nrCampana"></select></label>
+      </div>
+      <div class="login-err" id="nrError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="nrGuardar">Guardar</button></div>
+  </form>
+</div>
+
 <div class="capa-fantasma" id="capaFantasma" aria-hidden="true"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="<?php echo vt_asset('assets/js/contenido.js'); ?>"></script>
+<script src="<?php echo vt_asset('assets/js/negocios.js'); ?>"></script>
 <script src="<?php echo vt_asset('assets/js/app.js'); ?>"></script>
 </body>
 </html>
