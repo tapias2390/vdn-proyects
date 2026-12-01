@@ -1,0 +1,57 @@
+
+Usuario	Contraseña	Rol
+david	eFxa-HKde-6QkL	Administrador
+oscar	Qihf-cP77-ruZQ	Equipo
+nicolas	Yaca-8cz5-hDHi	Administrador
+yhonatan	t3jW-7HnH-xEcG	Administrador
+alejandro	CZn7-YtTt-EaVS	Equipo
+
+
+
+Usuario	Contraseña	Administrador
+david	
+XVnS-vMuS-Ziht
+ Sí
+oscar	
+Ubhc-ZNW3-6aSc
+ Sí
+nicolas	
+j3SC-2xTT-GdH2
+ Sí
+yhonatan	
+enPz-zHFh-mPDT
+ Sí
+alejandro	
+xqrj-XZJ2-vbcd
+ Sí
+
+
+Servidor
+localhost
+Casi siempre localhost Nombre de la base de datos
+noahinwo_vdnvalue
+ Usuario de MySQL
+noahinwo_vdnvalue
+ Contraseña de MySQL
+kXGuP96h7eJg8kT
+
+
+-------------------
+
+
+
+kXGuP96h7eJg8kT
+
+
+-----------------------------
+
+
+2 instalación 
+
+
+Usuario	Contraseña	Rol
+david	tirX-LHGu-aqsf	Administrador
+oscar	dyRV-ZDps-5Gku	Equipo
+nicolas	dCWp-ptCL-KgGt	Administrador
+yhonatan	bK7y-yiT7-EEwy	Administrador
+alejandro	ZCTZ-Xp3s-B42E	Equipo
