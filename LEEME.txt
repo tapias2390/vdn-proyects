@@ -220,3 +220,8 @@ app/                 El servidor, separado en MVC. (protegida)
 .htaccess            Reglas de seguridad para Apache o LiteSpeed.
 .user.ini            Ajustes de PHP para los envíos.
 datos/               Archivos de los proyectos. (protegida)
+--------------------------------
+
+
+
+cambiar de sesiones de git gh auth switch
