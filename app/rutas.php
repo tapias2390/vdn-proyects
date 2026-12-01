@@ -39,6 +39,10 @@ return [
     'resolverNota' => vt_ruta('NotaController', 'resolver', true),
     'borrarNota' => vt_ruta('NotaController', 'borrar', true),
 
+    // Tareas de los proyectos
+    'tareaGuardar' => vt_ruta('TareaController', 'guardar', true),
+    'tareaBorrar' => vt_ruta('TareaController', 'borrar', true),
+
     // Horas y cronómetro
     'crearTiempo' => vt_ruta('TiempoController', 'crear', true),
     'borrarTiempo' => vt_ruta('TiempoController', 'borrar', true),

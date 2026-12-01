@@ -72,6 +72,7 @@ const ICONOS = {
   arriba: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   calendario: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   pulso: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  tareas: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="M3.5 6.5l1.5 1.5 2.5-3M3.5 12l1.5 1.5 2.5-3M3.5 17.5l1.5 1.5 2.5-3"/>',
   base: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
 };
 const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
@@ -484,7 +485,7 @@ const S = {
   puedeEscribir: true, puedeSubir: false, puedeBorrar: false,
   v: null, desfase: 0, maxArchivoMb: 50, espacio: 0,
   proyectos: new Map(), notas: [], tiempos: [], actividad: [], cronos: new Map(),
-  vista: lsGet('vitrina.vista', 'tablero') === 'lista' ? 'lista' : 'tablero',
+  vista: ['lista', 'tareas'].includes(lsGet('vitrina.vista', 'tablero')) ? lsGet('vitrina.vista', 'tablero') : 'tablero',
   filtro: { q: '', quien: null, estado: null },
   detalle: null, tab: 'notas', verResueltas: false,
   detActividad: [], detVersiones: [], detToken: 0,
@@ -1689,6 +1690,7 @@ function aplicarDatos(j) {
   S.notas = (j.notas || []).map(n => Object.assign(n, { creada: aLocal(n.creada), resueltaEn: aLocal(n.resueltaEn) }));
   S.tiempos = (j.tiempos || []).map(t => Object.assign(t, { creado: aLocal(t.creado), inicio: aLocal(t.inicio), fin: aLocal(t.fin) }));
   S.actividad = (j.actividad || []).map(a => Object.assign(a, { fecha: aLocal(a.fecha) }));
+  if (window.VT_TAREAS) VT_TAREAS.aplicar(j);
   S.cronos = new Map(Object.entries(j.cronometros || {}).filter(([q]) => MI[q]).map(([q, c]) => [q, { proyectoId: c.proyectoId, inicio: aLocal(c.inicio) }]));
   S.usuarios = new Map((j.usuarios || []).map(u => [u.id, Object.assign(u, { actualizado: aLocal(u.actualizado) })]));
   S.espacio = Number(j.espacio) || 0;
@@ -1968,6 +1970,7 @@ function pintarTodo() {
   if (C.seccion === 'proyectos') { pintarHero(); pintarResumen(); pintarProyectos(); pintarLateral(); }
   pintarCrm();
   if (S.detalle && S.detalle !== '__ejemplo') pintarDetalle();
+  if (window.VT_TAREAS && S.detalle && S.detalle !== '__ejemplo') VT_TAREAS.pintarDetalle();
   entradaInicial();
 }
 function agregados() {
@@ -2019,6 +2022,16 @@ function entradasSemana(estado) {
   return S.actividad.filter(a => a.tipo === 'estado' && a.a === estado && (a.fecha || 0) >= desde && S.proyectos.has(a.proyectoId)).length;
 }
 function pintarResumen() {
+  /* En la vista Tareas, los contadores son de tareas (abiertas, vencidas, de la semana, hechas). */
+  const enTareas = S.vista === 'tareas' && window.VT_TAREAS && !S.sinDb;
+  $('#estados').classList.toggle('states-4', !!enTareas);
+  if (enTareas) {
+    morph($('#estados'), VT_TAREAS.kpisHtml(), { animar: ANIM.listo && tableroVisible() });
+    morph($('#filtroQuien'), MIEMBROS.map(m => `<button type="button" data-filtro-quien="${m.id}" aria-pressed="${S.filtro.quien === m.id}" title="Solo tareas de ${esc(m.nombre)}" aria-label="Solo tareas de ${esc(m.nombre)}" style="--m:${m.color}">${av(m.id)}</button>`).join(''), { animar: false });
+    $$('[data-vista]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vista === S.vista)));
+    moverIndicador($('#segVista'), $('#segVista [aria-pressed="true"]'), ANIM.listo);
+    return;
+  }
   const base = [...S.proyectos.values()].filter(p => !S.filtro.quien || p.encargado === S.filtro.quien);
   const total = base.length;
   const esperando = S.cargando && !S.sinDb && !S.proyectos.size;
@@ -2057,12 +2070,13 @@ function resumenHero() {
   let txt = equipo.length ? `Hay ${listaY(equipo)}.` : 'Todo al día: no hay revisiones ni entregas pendientes.';
   const mios = S.yo ? activos.filter(p => p.encargado === S.yo).length : 0;
   if (mios) txt += ` Tú llevas ${cuantos(mios, 'proyecto activo', 'proyectos activos')}.`;
+  if (window.VT_TAREAS) txt += VT_TAREAS.resumenHero();
   txt += crmResumenHero();
   return txt;
 }
 function pintarHero() {
   const t = $('#heroT'), s = $('#heroS'), b = $('#btnSubir'), extra = $('#heroExtra'), chip = $('#heroChip');
-  let titulo, sub, etiqueta = 'Subir proyecto', ejemplo = false;
+  let titulo, sub, etiqueta = 'Nuevo proyecto', ejemplo = false;
   if (S.sinDb) {
     titulo = 'Prueba un proyecto';
     sub = 'Elige un .zip con el HTML de un proyecto y la Vitrina lo abre aquí mismo.';
@@ -2070,7 +2084,7 @@ function pintarHero() {
   } else {
     titulo = `${saludoHora()}${S.yo ? ', ' + esc(nombre(S.yo)) : ''} <span aria-hidden="true">👋</span>`;
     if (S.cargando && !S.proyectos.size) sub = 'Cargando los proyectos del equipo…';
-    else if (!S.proyectos.size) { sub = 'Aún no hay proyectos. Sube el .zip de un proyecto HTML: la Vitrina lo abre aquí mismo para que el equipo lo revise, deje notas y lleve el estado, el encargado y las horas.'; etiqueta = 'Subir el primer proyecto'; ejemplo = true; }
+    else if (!S.proyectos.size) { sub = 'Aún no hay proyectos. Sube el .zip de un proyecto HTML: la Vitrina lo abre aquí mismo para que el equipo lo revise, deje notas y lleve el estado, el encargado y las horas.'; etiqueta = 'Crear el primer proyecto'; ejemplo = true; }
     else sub = resumenHero();
   }
   if (t._html !== titulo) { t._html = titulo; t.innerHTML = titulo; }
@@ -2139,8 +2153,9 @@ function pintarProyectos() {
   if (S.cargando && !S.proyectos.size && !S.sinDb) { if (!cont.querySelector('.skel')) cont.innerHTML = '<div class="skel" aria-label="Cargando proyectos"></div>'; return; }
   const ag = agregados(), lista = filtrados();
   const enLista = S.vista === 'lista' && S.proyectos.size;
-  const html = enLista ? htmlLista(lista, ag) : htmlTablero(lista, ag);
-  const firma = (enLista ? 'lista' : 'tablero') + '|' + (S.filtro.estado || '');
+  const enTareas = S.vista === 'tareas' && window.VT_TAREAS && !S.sinDb;
+  const html = enTareas ? VT_TAREAS.vistaHtml() : enLista ? htmlLista(lista, ag) : htmlTablero(lista, ag);
+  const firma = (enTareas ? 'tareas' : enLista ? 'lista' : 'tablero') + '|' + (S.filtro.estado || '');
   const anima = ANIM.listo && tableroVisible();
   const cambio = ANIM.firma && ANIM.firma !== firma;
   ANIM.firma = firma;
@@ -2154,6 +2169,7 @@ function textoActividad(a) {
   const p = S.proyectos.get(a.proyectoId);
   const pn = `<b>${esc(p ? p.nombre : 'un proyecto')}</b>`;
   const quien = esc(nombre(a.usuario));
+  if (window.VT_TAREAS && String(a.tipo).indexOf('tarea') === 0) { const tx = VT_TAREAS.textoActividad(a, quien, pn); if (tx) return tx; }
   switch (a.tipo) {
     case 'creado': return `${quien} creó ${pn}`;
     case 'estado': return `${quien} movió ${pn} a ${esc((ES[a.a] || {}).nombre || a.a)}`;
@@ -2220,7 +2236,7 @@ function pintarLateral() {
   const vivos = [...S.cronos].filter(([, c]) => S.proyectos.has(c.proyectoId));
   const proximas = [...S.proyectos.values()].filter(p => p.entrega && p.estado !== 'terminado' && diasHasta(p.entrega) <= 7).sort((a, b) => a.entrega.localeCompare(b.entrega));
   const feed = feedReciente(8);
-  morph($('#lateral'), semanaHtml() + `
+  morph($('#lateral'), semanaHtml() + (window.VT_TAREAS && !S.sinDb ? VT_TAREAS.lateralHtml() : '') + `
     <section class="sec" data-k="sec-vivos"><h2><span class="sq" style="--c:var(--ok)">${ic('rayo')}</span>Trabajando ahora<span class="badge" data-pop>${vivos.length}</span></h2><ul class="plist">${vivos.map(([q, c]) => `<li data-k="vivo-${q}" data-abrir="${esc(c.proyectoId)}">${av(q, 'av-sm')}<span class="tx"><b>${esc(nombre(q))}</b><br><span class="sub">${esc(S.proyectos.get(c.proyectoId).nombre)}</span></span><span class="r" data-desde="${Number(c.inicio)}">${fmtReloj(Date.now() - c.inicio)}</span></li>`).join('') || '<li class="vacio" data-k="vivo-0">Nadie tiene el cronómetro encendido.</li>'}</ul></section>
     <section class="sec" data-k="sec-entregas"><h2><span class="sq" style="--c:var(--st-ajustes)">${ic('calendario')}</span>Entregas próximas<span class="badge" data-pop>${proximas.length}</span></h2><ul class="plist">${proximas.map(p => { const e = infoEntrega(p); return `<li data-k="ent-${esc(p.id)}" data-abrir="${esc(p.id)}">${av(p.encargado, 'av-sm')}<span class="tx"><b>${esc(p.nombre)}</b><br><span class="sub ${e.cls}">${esc(e.txt)}</span></span><span class="pill st-${esc(p.estado || 'pendiente')}"><span class="dot"></span>${esc((ES[p.estado] || ES.pendiente).nombre)}</span></li>`; }).join('') || '<li class="vacio" data-k="ent-0">Nada vence en los próximos 7 días.</li>'}</ul></section>
     <section class="sec" data-k="sec-act"><h2><span class="sq" style="--c:var(--st-revision)">${ic('pulso')}</span>Actividad reciente</h2><ul class="plist">${feed.map(i => `<li data-k="act-${esc(i.k)}" data-abrir="${esc(i.pid)}">${avQuien(i.quien, i.pid, 'av-sm')}<span class="tx">${i.html}<br><span class="sub">${esc(fmtRel(i.f))}</span></span><span></span></li>`).join('') || '<li class="vacio" data-k="act-0">Aquí aparecen las notas, las horas y los cambios del equipo.</li>'}</ul></section>`, { animar: ANIM.listo && tableroVisible(), alEntrar: (el, i) => MOV.blurInSm(el, i * CASCADA.items) });
@@ -2261,6 +2277,7 @@ function abrirDetalle(id) {
   S.detVersiones = []; S.detActividad = [];
   cargarDetalle(id);
   pintarDetalle(true);
+  if (window.VT_TAREAS) VT_TAREAS.pintarDetalle();
   const p = S.proyectos.get(id);
   S.ultimaVersionVista = p.version ? p.version.id : null;
   verVersion(p);
@@ -2279,6 +2296,7 @@ function cerrarDetalle(desdeRuta) {
 function selTab(t) {
   const antes = S.tab, visible = !$('#detalle').hidden;
   S.tab = t;
+  if (t === 'tareas' && window.VT_TAREAS) VT_TAREAS.pintarDetalle();
   $$('#detalle .tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   $$('#detalle .tab-panel').forEach(p => { p.hidden = p.id !== 'tp-' + t; });
   const act = $(`#detalle .tab[data-tab="${t}"]`);
@@ -2551,7 +2569,7 @@ const Sub = {
     this.modo = modo; this.pid = pid || null; this.zip = null; this.ocupado = false; this.cancelado = false;
     this.foco = document.activeElement;
     const nuevo = modo === 'nuevo';
-    $('#mSubirT').textContent = S.sinDb ? 'Probar un proyecto' : (nuevo ? 'Subir proyecto' : `Nueva versión · ${(S.proyectos.get(pid) || {}).nombre || ''}`);
+    $('#mSubirT').textContent = S.sinDb ? 'Probar un proyecto' : (nuevo ? 'Nuevo proyecto' : `Nueva versión · ${(S.proyectos.get(pid) || {}).nombre || ''}`);
     $('#sCampos').hidden = !nuevo || S.sinDb;
     $('#sCambiosWrap').hidden = nuevo;
     $('#sEnviar').textContent = S.sinDb ? 'Ver vista previa' : (nuevo ? 'Crear proyecto' : 'Subir versión');
@@ -3162,6 +3180,8 @@ function pintarNav(animarlo) {
   const enNav = C.seccion === 'negocios' ? 'clientes' : C.seccion;
   $$('#navSec [data-seccion]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.seccion === enNav)));
   if (ver) moverIndicador(nav, $(`#navSec [data-seccion="${enNav}"]`), animarlo !== false && !reducido());
+  const nt = window.VT_TAREAS && S.yo ? VT_TAREAS.avisos() : 0, nbp = $('#nbProyectos');
+  if (nbp) { nbp.hidden = !nt; if (nt) ponerTexto(nbp, String(nt)); nbp.title = nt ? `${nt} ${nt === 1 ? 'tarea tuya vencida o para hoy' : 'tareas tuyas vencidas o para hoy'}` : ''; }
   const n = urgentes(true).length + (CRM_X.avisos() || 0);
   const nb = $('#nbClientes');
   if (nb) { nb.hidden = !n; if (n) ponerTexto(nb, String(n > 99 ? '99+' : n)); nb.title = n ? `${n} ${n === 1 ? 'aviso' : 'avisos'}: seguimientos para hoy o vencidos${CRM_X.portal ? ' y mensajes de clientes' : ''}` : ''; }
@@ -4917,6 +4937,7 @@ V.init();
 enlazar();
 enlazarPortal();
 Object.values(MODULOS).forEach((m) => { if (m.init) m.init(); });
+if (window.VT_TAREAS) VT_TAREAS.init();
 if (TOKEN_PORTAL) prepararPortal(); else crmRuta(location.hash.slice(1));
 pintar();
 conectar().catch((e) => { console.error(e); modoSinDatos(mensajeError(e)); });

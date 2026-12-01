@@ -30,6 +30,7 @@ function vt_asset($ruta)
 <link rel="stylesheet" href="<?php echo vt_asset('assets/css/app.css'); ?>">
 <link rel="stylesheet" href="<?php echo vt_asset('assets/css/contenido.css'); ?>">
 <link rel="stylesheet" href="<?php echo vt_asset('assets/css/negocios.css'); ?>">
+<link rel="stylesheet" href="<?php echo vt_asset('assets/css/tareas.css'); ?>">
 </head>
 <body>
 
@@ -43,7 +44,7 @@ function vt_asset($ruta)
     </a>
     <nav class="seg nav-sec" id="navSec" aria-label="Secciones" hidden>
       <span class="ind" aria-hidden="true"></span>
-      <button type="button" data-seccion="proyectos" aria-pressed="true"><span data-ic="board"></span><span class="lbl">Proyectos</span></button>
+      <button type="button" data-seccion="proyectos" aria-pressed="true"><span data-ic="board"></span><span class="lbl">Proyectos</span><span class="nb" id="nbProyectos" hidden></span></button>
       <button type="button" data-seccion="clientes" aria-pressed="false"><span data-ic="users"></span><span class="lbl">Clientes</span><span class="nb" id="nbClientes" hidden></span></button>
       <button type="button" data-seccion="ventas" aria-pressed="false"><span data-ic="embudo"></span><span class="lbl">Ventas</span></button>
       <button type="button" data-seccion="contenido" aria-pressed="false"><span data-ic="calendario"></span><span class="lbl">Contenido</span></button>
@@ -92,7 +93,7 @@ function vt_asset($ruta)
           <h2 class="hero-t" id="heroT">Hola <span aria-hidden="true">👋</span></h2>
           <p class="hero-s" id="heroS">Cargando los proyectos del equipo…</p>
           <div class="row hero-acc">
-            <button type="button" class="btn btn-ink" id="btnSubir" hidden><span data-ic="upload"></span><span class="btn-label">Subir proyecto</span></button>
+            <button type="button" class="btn btn-ink" id="btnSubir" hidden><span data-ic="plus"></span><span class="btn-label">Nuevo proyecto</span></button>
             <span id="heroExtra"></span>
           </div>
         </div>
@@ -108,6 +109,7 @@ function vt_asset($ruta)
           <span class="ind" aria-hidden="true"></span>
           <button type="button" data-vista="tablero" aria-pressed="true"><span data-ic="board"></span>Tablero</button>
           <button type="button" data-vista="lista" aria-pressed="false"><span data-ic="list"></span>Lista</button>
+          <button type="button" data-vista="tareas" aria-pressed="false"><span data-ic="tareas"></span>Tareas</button>
         </div>
       </div>
       <div class="dash-main" id="vistaProyectos"><div class="skel"></div></div>
@@ -283,11 +285,13 @@ function vt_asset($ruta)
       <div class="tabs" role="tablist">
         <span class="ind" aria-hidden="true"></span>
         <button type="button" class="tab" role="tab" data-tab="notas" aria-selected="true" aria-controls="tp-notas">Notas <span class="n" id="nNotas">0</span></button>
+        <button type="button" class="tab" role="tab" data-tab="tareas" aria-selected="false" aria-controls="tp-tareas">Tareas <span class="n" id="nTareas">0</span></button>
         <button type="button" class="tab" role="tab" data-tab="tiempo" aria-selected="false" aria-controls="tp-tiempo">Tiempo <span class="n" id="nTiempo">0 h</span></button>
         <button type="button" class="tab" role="tab" data-tab="detalles" aria-selected="false" aria-controls="tp-detalles">Detalles</button>
         <button type="button" class="tab" role="tab" data-tab="historial" aria-selected="false" aria-controls="tp-historial">Historial</button>
         <button type="button" class="tab" role="tab" data-tab="archivos" aria-selected="false" aria-controls="tp-archivos">Archivos</button>
       </div>
+      <div class="tab-panel" id="tp-tareas" role="tabpanel" hidden></div>
       <div class="tab-panel" id="tp-notas" role="tabpanel">
         <div class="composer">
           <textarea class="textarea" id="nTexto" placeholder="Escribe una nota para el equipo. Ctrl + Enter para guardar." aria-label="Nueva nota"></textarea>
@@ -689,11 +693,32 @@ function vt_asset($ruta)
   </form>
 </div>
 
+<div class="modal" id="mTarea" hidden role="dialog" aria-modal="true" aria-labelledby="mTareaT">
+  <form class="sheet sheet-sm" id="fTarea" novalidate>
+    <div class="sheet-h"><h2 id="mTareaT">Nueva tarea</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <label class="field"><span>¿Qué hay que hacer?</span><input class="input" id="taTitulo" maxlength="200" placeholder="Fotos del equipo" autocomplete="off"></label>
+      <label class="field"><span>Proyecto</span><select class="select" id="taProyecto"></select></label>
+      <div class="field"><span>Encargado</span><div class="who-pick" id="taEncargado"></div></div>
+      <div class="grid2">
+        <label class="field"><span>Fecha límite</span><input class="input" id="taVence" type="date"></label>
+        <label class="field"><span>Prioridad</span><select class="select" id="taPrio"></select></label>
+        <label class="field full"><span>Columna</span><select class="select" id="taEstado"></select></label>
+      </div>
+      <label class="field"><span>Detalles</span><textarea class="textarea" id="taDesc" maxlength="4000" rows="3" placeholder="Opcional: enlaces, textos, qué revisar…"></textarea></label>
+      <p class="muted" id="taCreada" style="margin:0;font-size:12px"></p>
+      <div class="login-err" id="taError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><div class="estado" id="taBorrarW"></div><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="taGuardar">Guardar</button></div>
+  </form>
+</div>
+
 <div class="capa-fantasma" id="capaFantasma" aria-hidden="true"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="<?php echo vt_asset('assets/js/contenido.js'); ?>"></script>
 <script src="<?php echo vt_asset('assets/js/negocios.js'); ?>"></script>
+<script src="<?php echo vt_asset('assets/js/tareas.js'); ?>"></script>
 <script src="<?php echo vt_asset('assets/js/app.js'); ?>"></script>
 </body>
 </html>

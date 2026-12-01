@@ -1,0 +1,30 @@
+/* Tareas de los proyectos: vista «Tareas» del tablero, lateral y pestaña del detalle.
+   Reutiliza board, col, card, kpi, week-row y plist de app.css. */
+
+#estados.states-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { #estados.states-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#estados .kpi[data-filtro-tarea][aria-pressed="true"] { background: color-mix(in oklab, var(--c) 8%, var(--surface)); border-color: color-mix(in oklab, var(--c) 55%, var(--glass-line)); box-shadow: var(--hl), 0 0 0 1.5px color-mix(in oklab, var(--c) 45%, transparent), 0 14px 30px -18px color-mix(in oklab, var(--c) 55%, transparent); }
+
+.t-linea { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 2px 4px 12px; font-size: 13px; color: var(--fg-2); }
+
+/* Tarjeta de tarea */
+.card.tarea { cursor: pointer; }
+.card.tarea .t-proy { cursor: pointer; width: fit-content; max-width: 100%; }
+@media (hover: hover) { .card.tarea .t-proy:hover span { text-decoration: underline; } }
+.card.tarea.t-vencida { border-color: color-mix(in srgb, var(--danger) 45%, var(--glass-line)); box-shadow: var(--hl), 0 0 0 1px color-mix(in srgb, var(--danger) 25%, transparent), 0 10px 22px -16px color-mix(in srgb, var(--danger) 55%, transparent); }
+.card.tarea.t-hecha .card-t { text-decoration: line-through; color: var(--muted); }
+.card.tarea .meta .muted { font-size: 12px; }
+
+/* Lateral: «Tareas abiertas» por persona (fila pulsable) */
+.week-row.t-row { width: 100%; border: 0; background: none; padding: 3px 4px; margin: 0 -4px; border-radius: 10px; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color .15s; grid-template-columns: 20px minmax(0, 1fr) 52px; box-sizing: content-box; }
+@media (hover: hover) { .week-row.t-row:hover { background: var(--nav-hover); } }
+.week-row.t-row .v { text-align: right; font: 500 11.5px var(--font-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Pestaña Tareas del detalle */
+#tp-tareas { display: grid; gap: 10px; align-content: start; }
+#tp-tareas[hidden] { display: none; }
+.t-rapida { display: flex; gap: 8px; }
+.t-rapida .input { flex: 1; min-width: 0; }
+.t-plist .t-li { grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; }
+.t-plist .t-li input { width: 16px; height: 16px; margin: 0; accent-color: var(--ok); cursor: pointer; }
+.t-plist .t-li.t-hecha b { text-decoration: line-through; color: var(--muted); font-weight: 500; }

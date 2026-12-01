@@ -10,6 +10,7 @@ use Vitrina\Models\Mensaje;
 use Vitrina\Models\Oportunidad;
 use Vitrina\Models\Plantilla;
 use Vitrina\Models\Recordatorio;
+use Vitrina\Models\Tarea;
 use Vitrina\Services\Correo;
 use Vitrina\Models\Cronometro;
 use Vitrina\Models\Meta;
@@ -37,6 +38,7 @@ final class DatosController extends Controlador
             'proyectos' => (new Proyecto($this->db))->listar(),
             'notas' => (new Nota($this->db))->listar(),
             'tiempos' => (new Tiempo($this->db))->listar(),
+            'tareas' => (new Tarea($this->db))->listar(),
             'actividad' => (new Actividad($this->db))->recientes(60),
             'cronometros' => (object) (new Cronometro($this->db))->activos(),
             'usuarios' => (new Usuario($this->db))->listar(),

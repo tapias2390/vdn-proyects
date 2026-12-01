@@ -9,8 +9,9 @@
 if (!defined('VT_VERSION_ESQUEMA')) {
     /* 3: tabla vt_publicaciones (sección Contenido: reels, carruseles e historias).
        4: una pieza es única por mes + cuenta + formato + código (el carrusel C5 y el reel C5 conviven).
-       5: base de datos de negocios (vt_negocios, vt_importaciones, vt_campanas, vt_envios). */
-    define('VT_VERSION_ESQUEMA', 5);
+       5: base de datos de negocios (vt_negocios, vt_importaciones, vt_campanas, vt_envios).
+       6: tareas de cada proyecto (vt_tareas). */
+    define('VT_VERSION_ESQUEMA', 6);
 }
 
 function vt_esquema($dialecto)
@@ -143,6 +144,13 @@ function vt_esquema($dialecto)
             "estado VARCHAR(12) NOT NULL DEFAULT 'pendiente'", 'error VARCHAR(255) NULL', 'enviado_en BIGINT NULL', 'enviado_por VARCHAR(40) NULL',
             'creado BIGINT NOT NULL',
         ], [['campana_id', false], ['negocio_id', false]]],
+        /* ---- Tareas de cada proyecto: por hacer → en curso → en revisión → hecha ---- */
+        'vt_tareas' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'proyecto_id VARCHAR(40) NOT NULL', 'titulo VARCHAR(200) NOT NULL', 'descripcion TEXT NULL',
+            "estado VARCHAR(12) NOT NULL DEFAULT 'pendiente'", "prioridad VARCHAR(10) NOT NULL DEFAULT 'media'", 'encargado VARCHAR(40) NULL',
+            'vence VARCHAR(10) NULL', 'hecha_en BIGINT NULL', 'hecha_por VARCHAR(40) NULL', 'orden BIGINT NOT NULL DEFAULT 0',
+            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
+        ], [['proyecto_id', false], ['estado', false]]],
     ];
     $sql = [];
     foreach ($tablas as $tabla => $def) {

@@ -93,7 +93,7 @@ final class Proyecto extends Modelo
         $this->db->beginTransaction();
         try {
             $this->db->prepare('DELETE FROM vt_version_archivos WHERE version_id IN (SELECT id FROM vt_versiones WHERE proyecto_id = ?)')->execute([$id]);
-            foreach (['vt_versiones', 'vt_notas', 'vt_tiempos', 'vt_actividad', 'vt_cronometros', 'vt_mensajes'] as $tabla) {
+            foreach (['vt_versiones', 'vt_notas', 'vt_tiempos', 'vt_actividad', 'vt_cronometros', 'vt_mensajes', 'vt_tareas'] as $tabla) {
                 $this->db->prepare('DELETE FROM ' . $tabla . ' WHERE proyecto_id = ?')->execute([$id]);
             }
             $this->db->prepare('DELETE FROM vt_proyectos WHERE id = ?')->execute([$id]);
