@@ -7,7 +7,9 @@
  */
 
 if (!defined('VT_VERSION_ESQUEMA')) {
-    define('VT_VERSION_ESQUEMA', 2);
+    /* 3: tabla vt_publicaciones (sección Contenido: reels, carruseles e historias).
+       4: una pieza es única por mes + cuenta + formato + código (el carrusel C5 y el reel C5 conviven). */
+    define('VT_VERSION_ESQUEMA', 4);
 }
 
 function vt_esquema($dialecto)
@@ -106,6 +108,15 @@ function vt_esquema($dialecto)
             'creada BIGINT NOT NULL', 'expira BIGINT NOT NULL', 'visto BIGINT NULL',
         ], [['cliente_id', false], ['enlace', false]]],
         'vt_ajustes' => [['clave VARCHAR(40) NOT NULL PRIMARY KEY', 'valor TEXT NULL'], []],
+        /* ---- Contenido de redes: una fila por pieza (reel, carrusel, historia) de cada mes ---- */
+        'vt_publicaciones' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'mes VARCHAR(7) NOT NULL', 'cuenta VARCHAR(60) NOT NULL', 'pieza VARCHAR(20) NOT NULL',
+            "formato VARCHAR(12) NOT NULL DEFAULT 'reel'", 'fecha VARCHAR(10) NULL', 'fecha_manual TINYINT NOT NULL DEFAULT 0',
+            'palabra VARCHAR(20) NULL', 'titular VARCHAR(200) NULL', 'texto TEXT NULL', 'hashtags VARCHAR(400) NULL',
+            'video VARCHAR(300) NULL', 'portada VARCHAR(300) NULL', "origen VARCHAR(10) NOT NULL DEFAULT 'carpeta'",
+            "estado VARCHAR(12) NOT NULL DEFAULT 'listo'", 'publicado_en BIGINT NULL', 'publicado_por VARCHAR(40) NULL',
+            'notas TEXT NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
+        ], [['mes, cuenta, formato, pieza', true], ['mes, fecha', false]]],
     ];
     $sql = [];
     foreach ($tablas as $tabla => $def) {
@@ -146,6 +157,27 @@ function vt_tiene_columna(PDO $db, $tabla, $columna)
     }
 }
 
+/*
+ * Versión 4: el índice único de vt_publicaciones pasa de (mes, cuenta, pieza) a (mes, cuenta, formato, pieza).
+ * CREATE TABLE IF NOT EXISTS no cambia una tabla que ya existe, así que se rehace solo el índice.
+ */
+function vt_indice_publicaciones(PDO $db, $dialecto)
+{
+    $nombre = 'ix_publicaciones_1';
+    if ($dialecto === 'mysql') {
+        $cols = $db->query("SHOW INDEX FROM vt_publicaciones WHERE Key_name = '" . $nombre . "'")->fetchAll();
+        if (count($cols) === 3) {
+            $db->exec('ALTER TABLE vt_publicaciones DROP INDEX ' . $nombre . ', ADD UNIQUE KEY ' . $nombre . ' (mes, cuenta, formato, pieza)');
+        }
+        return;
+    }
+    $cols = $db->query('PRAGMA index_info(' . $nombre . ')')->fetchAll();
+    if (count($cols) === 3) {
+        $db->exec('DROP INDEX ' . $nombre);
+        $db->exec('CREATE UNIQUE INDEX ' . $nombre . ' ON vt_publicaciones (mes, cuenta, formato, pieza)');
+    }
+}
+
 /* Crea lo que falte sin tocar los datos: tablas nuevas, columnas nuevas y la versión del esquema. */
 function vt_migrar(PDO $db, $dialecto)
 {
@@ -166,6 +198,7 @@ function vt_migrar(PDO $db, $dialecto)
             }
         }
     }
+    vt_indice_publicaciones($db, $dialecto);
     $hay = $db->prepare('SELECT COUNT(*) FROM vt_meta WHERE clave = ?');
     $ins = $db->prepare('INSERT INTO vt_meta (clave, valor) VALUES (?, ?)');
     foreach (['cambios' => 1, 'esquema' => VT_VERSION_ESQUEMA] as $clave => $valor) {

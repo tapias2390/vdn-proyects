@@ -763,7 +763,7 @@ body.con-cajon { overflow: hidden; }
 @media (max-width: 1100px) { .states-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 980px) {
   .top-in { flex-wrap: wrap; }
-  .nav-sec { order: 10; flex: 1 1 100%; margin: 2px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .nav-sec { order: 10; flex: 1 1 100%; margin: 2px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .nav-sec button { justify-content: center; }
 }
 @media (max-width: 860px) {

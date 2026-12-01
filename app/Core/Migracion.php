@@ -17,10 +17,10 @@ final class Migracion
         } catch (Throwable $e) {
             $version = 0;
         }
-        if ($version >= 2) {
+        require_once VT_APP . '/Install/esquema.php';
+        if ($version >= VT_VERSION_ESQUEMA) {
             return;
         }
-        require_once VT_APP . '/Install/esquema.php';
         try {
             vt_migrar($db, $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'sqlite' : 'mysql');
         } catch (Throwable $e) {

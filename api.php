@@ -36,8 +36,13 @@ if (!Config::cargar()) {
 }
 date_default_timezone_set(Config::get('zona_horaria', 'America/Bogota'));
 
-/* Todas las llamadas del panel llevan esta cabecera: otro sitio no puede enviarla. */
-if ((isset($_SERVER['HTTP_X_VITRINA']) ? $_SERVER['HTTP_X_VITRINA'] : '') !== '1') {
+$rutas = require VT_APP . '/rutas.php';
+$accion = isset($_GET['accion']) ? (string) $_GET['accion'] : '';
+$sinCabecera = isset($rutas[$accion]) && $rutas[$accion]['cabecera'] === false;
+
+/* Todas las llamadas del panel llevan esta cabecera: otro sitio no puede enviarla.
+   Excepción: los archivos que pide el navegador desde <video>/<img>/<a> (ver app/rutas.php). */
+if (!$sinCabecera && (isset($_SERVER['HTTP_X_VITRINA']) ? $_SERVER['HTTP_X_VITRINA'] : '') !== '1') {
     Respuesta::error('Solicitud no válida.', 403);
 }
 /* Segunda barrera: si el navegador dice de dónde viene la petición, debe ser este mismo sitio. */
@@ -48,4 +53,4 @@ if (!vt_mismo_origen()) {
 $db = BaseDatos::conectar();
 /* Instalación anterior sin las tablas del CRM o del portal: se crean sin tocar los datos. */
 Migracion::asegurar($db);
-(new Enrutador(require VT_APP . '/rutas.php'))->despachar($db, new Peticion());
+(new Enrutador($rutas))->despachar($db, new Peticion());

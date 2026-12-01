@@ -3055,8 +3055,13 @@ const CRM = {
 
 /* ---------------------------------------------------------------- secciones y rutas */
 const SECCIONES = { proyectos: '#tablero', clientes: '#crm', ventas: '#ventas' };
+/* Secciones extra registradas por módulos (p. ej. assets/js/contenido.js) en window.VT_MODULOS:
+   { main, partes(), pintar(), entrada(delay), init() }. Así una sección nueva no toca este archivo. */
+const MODULOS = window.VT_MODULOS || {};
+for (const [k, m] of Object.entries(MODULOS)) SECCIONES[k] = m.main;
 function mainDe(sec) { return $(SECCIONES[sec] || '#tablero'); }
 function partesSeccion(sec = C.seccion) {
+  if (MODULOS[sec]) return MODULOS[sec].partes().filter(Boolean);
   if (sec === 'clientes') return [$('#crm .crm-head'), $('#crmKpis'), $('#crm .toolbar'), $('#crmLista'), $('#crmLateral')].filter(Boolean);
   if (sec === 'ventas') return [$('#ventas .crm-head'), $('#ventasKpis'), $('#ventas .toolbar'), $('#ventasTablero')].filter(Boolean);
   return [$('#hero'), $('#estados'), $('#principal .toolbar'), $('#vistaProyectos'), $('#lateral')].filter(Boolean);
@@ -3068,7 +3073,7 @@ function irRuta(h) { if (location.hash.slice(1) === h) aplicarRuta(); else locat
 /* Las rutas son nombres simples: #clientes, #ventas, #cliente-<id> y #proyecto-<id>. */
 function crmRuta(h) {
   const m = /^cliente-([A-Za-z0-9]+)$/.exec(h);
-  let sec = h === 'clientes' || h === 'ventas' ? h : (m ? C.seccion : 'proyectos');
+  let sec = h === 'clientes' || h === 'ventas' || MODULOS[h] ? h : (m ? C.seccion : 'proyectos');
   if (m && C.rutaInicial && C.seccion === 'proyectos') sec = 'clientes';
   const inicial = C.rutaInicial;
   C.rutaInicial = false;
@@ -3126,6 +3131,7 @@ function entradaSeccion(sec, delay = 0) {
     return;
   }
   C.entro[sec] = true;
+  if (MODULOS[sec]) { MODULOS[sec].entrada(delay); return; }
   const pre = sec === 'clientes' ? '#crm' : '#ventas';
   MOV.cardIn($(pre + ' .crm-head'), delay, $$(pre + ' .crm-head-tx > *, ' + pre + ' .crm-head .row > *'), 0.1, CASCADA.interior);
   $$((sec === 'clientes' ? '#crmKpis' : '#ventasKpis') + ' .kpi').forEach((k, i) => {
@@ -3161,6 +3167,7 @@ function pintarCrm() {
   pintarNav(false);
   if (C.seccion === 'clientes') pintarClientes();
   if (C.seccion === 'ventas') pintarVentas();
+  if (MODULOS[C.seccion]) MODULOS[C.seccion].pintar();
   if ((C.seccion === 'clientes' || C.seccion === 'ventas') && !C.pintandoSeccion && !C.entro[C.seccion] && seccionVisible(C.seccion) && (C.listo || S.sinDb)) entradaSeccion(C.seccion);
   if (C.cliente) pintarCliente();
   if (CRM_X.despuesPintar) CRM_X.despuesPintar();
@@ -4906,6 +4913,7 @@ function enlazar() {
 V.init();
 enlazar();
 enlazarPortal();
+Object.values(MODULOS).forEach((m) => { if (m.init) m.init(); });
 if (TOKEN_PORTAL) prepararPortal(); else crmRuta(location.hash.slice(1));
 pintar();
 conectar().catch((e) => { console.error(e); modoSinDatos(mensajeError(e)); });

@@ -10,6 +10,27 @@ datos/tmp/
 datos/limites/
 datos/instalado.lock
 
+# Contenido de redes (reels, portadas, textos, PDF del diseñador): va al hosting, no a git.
+datos/contenido/
+
+# Archivos pesados que git/GitHub no maneja bien (GitHub rechaza más de 100 MB),
+# estén donde estén: video, audio, comprimidos y diseño.
+*.mp4
+*.mov
+*.m4v
+*.avi
+*.mkv
+*.webm
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.zip
+*.rar
+*.7z
+*.psd
+*.ai
+
 # Volcados y bases sueltas.
 *.sql
 *.sqlite

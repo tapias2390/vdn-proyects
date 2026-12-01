@@ -16,6 +16,12 @@ DirectoryIndex index.php
   </IfModule>
 </FilesMatch>
 
+# Carpetas ocultas (.git, .svn, .vscode...): FilesMatch solo mira el nombre del archivo,
+# así que /.git/config pasaría. Esto corta cualquier ruta que entre en una carpeta con punto.
+<IfModule mod_alias.c>
+  RedirectMatch 404 "/\.(?!well-known/)[^/]+/"
+</IfModule>
+
 <IfModule mod_headers.c>
   # El sitio principal (public_html) envía una Content-Security-Policy estricta que
   # bloquea Google Fonts y la vista previa de los proyectos. Se anula solo para la

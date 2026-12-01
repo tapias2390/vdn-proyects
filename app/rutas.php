@@ -2,10 +2,12 @@
 /*
  * Rutas del panel: api.php?accion=<nombre>.
  * 'post' => true obliga a usar POST (si no, responde 405).
+ * 'cabecera' => false: no exige X-Vitrina (archivos pedidos por <video>/<img>/<a>);
+ * igual exige sesión y que la petición venga del mismo sitio.
  */
-function vt_ruta($controlador, $metodo, $post)
+function vt_ruta($controlador, $metodo, $post, $cabecera = true)
 {
-    return ['controlador' => $controlador, 'metodo' => $metodo, 'post' => $post];
+    return ['controlador' => $controlador, 'metodo' => $metodo, 'post' => $post, 'cabecera' => $cabecera];
 }
 
 return [
@@ -76,4 +78,12 @@ return [
     'portalEnviar' => vt_ruta('PortalController', 'enviar', true),
     'portalLeidos' => vt_ruta('PortalController', 'leidos', true),
     'portalSalir' => vt_ruta('PortalController', 'salir', true),
+
+    // Contenido de redes: calendario del mes y archivos de datos/contenido/<AAAA-MM>/
+    'contenido' => vt_ruta('ContenidoController', 'listar', false),
+    'contenidoSincronizar' => vt_ruta('ContenidoController', 'sincronizar', true),
+    'contenidoActualizar' => vt_ruta('ContenidoController', 'actualizar', true),
+    'contenidoCrear' => vt_ruta('ContenidoController', 'crear', true),
+    'contenidoBorrar' => vt_ruta('ContenidoController', 'borrar', true),
+    'contenidoArchivo' => vt_ruta('ContenidoController', 'archivo', false, false),
 ];
