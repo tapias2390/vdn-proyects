@@ -1459,6 +1459,8 @@ body.modo-portal .brand { pointer-events: none; }
 .en-resp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--ok); }
 .en-resp .ic { width: 15px; height: 15px; }
 </style>
+<!-- Contenido: módulo aparte (carpeta contenido/) -->
+<link rel="stylesheet" href="contenido/contenido.css">
 </head>
 <body>
 
@@ -1476,6 +1478,7 @@ body.modo-portal .brand { pointer-events: none; }
       <button type="button" data-seccion="tareas" aria-pressed="false"><span data-ic="tareas"></span><span class="lbl"><span class="lbl-l">Mis tareas</span><span class="lbl-c">Tareas</span></span><span class="nb" id="nbTareas" hidden></span></button>
       <button type="button" data-seccion="clientes" aria-pressed="false"><span data-ic="users"></span><span class="lbl">Clientes</span><span class="nb" id="nbClientes" hidden></span></button>
       <button type="button" data-seccion="ventas" aria-pressed="false"><span data-ic="embudo"></span><span class="lbl">Ventas</span></button>
+      <button type="button" data-seccion="contenido" aria-pressed="false"><span data-ic="calendario"></span><span class="lbl">Contenido</span></button>
     </nav>
     <span class="conn" id="conn" role="status"><span class="t">Conectando…</span></span>
     <div class="run" id="topRun" hidden></div>
@@ -1682,6 +1685,76 @@ body.modo-portal .brand { pointer-events: none; }
     <div class="dash-main" id="ventasTablero"><div class="skel"></div></div>
   </div>
 </main>
+
+<!-- Contenido: sección y ventanas -->
+<main class="wrap seccion" id="contenido" hidden aria-label="Contenido">
+  <div class="dash-grid">
+    <div class="ventana" id="ctPrincipal">
+      <section class="crm-head">
+        <div class="crm-head-tx"><h1 class="crm-t">Contenido</h1><p class="crm-s" id="ctS">Cargando el contenido…</p></div>
+        <div class="row">
+          <select class="select select-sm" id="ctMes" aria-label="Mes"></select>
+          <button type="button" class="btn" id="ctSincronizar" data-ct="sincronizar" title="Leer los reels, portadas y textos de datos/contenido/&lt;mes&gt;/"><span data-ic="refresh"></span><span class="btn-label">Leer carpeta</span></button>
+          <button type="button" class="btn btn-ink" data-ct="nueva" title="Agregar un carrusel, historia o reel que aún no tiene archivos"><span data-ic="plus"></span><span class="btn-label">Agregar pieza</span></button>
+        </div>
+      </section>
+      <section class="sum" aria-label="Resumen del contenido"><div class="states states-4" id="ctKpis"></div></section>
+      <div class="toolbar">
+        <label class="search"><span data-ic="search"></span><input id="ctBuscar" type="search" placeholder="Buscar por pieza, titular, texto o palabra clave" aria-label="Buscar pieza" autocomplete="off"></label>
+        <select class="select select-sm" id="ctCuenta" aria-label="Cuenta"></select>
+        <select class="select select-sm" id="ctFormato" aria-label="Formato"><option value="">Todos los formatos</option></select>
+        <select class="select select-sm" id="ctEstado" aria-label="Estado"><option value="">Todos los estados</option></select>
+      </div>
+      <div class="dash-main ct-lista" id="ctLista"><div class="skel"></div></div>
+    </div>
+    <aside class="side" id="ctLateral" aria-label="Palabras clave y documentos"></aside>
+  </div>
+</main>
+
+<div class="modal" id="mContenido" hidden role="dialog" aria-modal="true" aria-labelledby="mContenidoT">
+  <form class="sheet ct-sheet" id="fContenido" novalidate>
+    <div class="sheet-h"><h2 id="mContenidoT">Pieza</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <p class="muted" id="mcSub" style="margin:-6px 0 0;font-size:13px"></p>
+      <div class="ct-detalle">
+        <div class="ct-media" id="mcVideo"></div>
+        <div class="ct-campos">
+          <div class="grid2">
+            <label class="field"><span>Estado</span><select class="select" id="mcEstado"></select></label>
+            <label class="field"><span>Día</span><input class="input" id="mcFecha" type="date"></label>
+            <label class="field"><span>Palabra clave</span><input class="input" id="mcPalabra" maxlength="20" autocomplete="off"></label>
+            <div class="field"><span>Archivos</span><div class="row" id="mcDescargas"></div></div>
+          </div>
+          <label class="field"><span>Texto del post</span><textarea class="textarea" id="mcTexto" maxlength="4000" rows="7"></textarea></label>
+          <label class="field"><span>Hashtags</span><input class="input" id="mcHashtags" maxlength="400" autocomplete="off"></label>
+          <div class="row"><button type="button" class="btn btn-sm" data-ct="copiar"><span data-ic="copy"></span>Copiar texto y hashtags</button><button type="button" class="btn btn-sm" data-ct="publicado"><span data-ic="check"></span>Marcar como publicado</button><span class="muted" id="mcPublicado" style="font-size:12px"></span></div>
+          <label class="field"><span>Notas del equipo</span><textarea class="textarea" id="mcNotas" maxlength="2000" rows="2" placeholder="Por ejemplo: salió a las 08:00, revisar comentarios…"></textarea></label>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-f"><div class="estado" id="mcBorrarW"></div><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="mcGuardar">Guardar</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mPieza" hidden role="dialog" aria-modal="true" aria-labelledby="mPiezaT">
+  <form class="sheet sheet-sm" id="fPieza" novalidate>
+    <div class="sheet-h"><h2 id="mPiezaT">Agregar pieza</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <p class="muted" style="margin:0;font-size:13px">Para carruseles, historias o reels que todavía no tienen archivos en la carpeta.</p>
+      <div class="grid2">
+        <label class="field"><span>Cuenta</span><select class="select" id="npCuenta"></select></label>
+        <label class="field"><span>Código</span><input class="input" id="npPieza" maxlength="20" placeholder="K2" autocomplete="off"></label>
+        <label class="field"><span>Formato</span><select class="select" id="npFormato"></select></label>
+        <label class="field"><span>Día</span><input class="input" id="npFecha" type="date"></label>
+        <label class="field"><span>Palabra clave</span><input class="input" id="npPalabra" maxlength="20" placeholder="MARCA" autocomplete="off"></label>
+        <label class="field"><span>Titular</span><input class="input" id="npTitular" maxlength="200" placeholder="Un logo no es una marca" autocomplete="off"></label>
+      </div>
+      <label class="field"><span>Notas</span><textarea class="textarea" id="npNotas" maxlength="2000" rows="2"></textarea></label>
+      <div class="login-err" id="npError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="npGuardar">Agregar</button></div>
+  </form>
+</div>
 
 <main class="wrap pt-main" id="portal" hidden aria-label="Tus proyectos">
   <section class="pt-hero" id="ptHero">
@@ -2226,6 +2299,7 @@ body.modo-portal .brand { pointer-events: none; }
 <div class="capa-fantasma" id="capaFantasma" aria-hidden="true"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
+<script src="contenido/contenido.js"></script>
 <script>
 'use strict';
 
@@ -5308,8 +5382,13 @@ const CRM = {
 
 /* ---------------------------------------------------------------- secciones y rutas */
 const SECCIONES = { proyectos: '#tablero', tareas: '#misTareas', clientes: '#crm', base: '#base', ventas: '#ventas' };
+/* Secciones extra registradas por módulos (p. ej. contenido/contenido.js) en window.VT_MODULOS:
+   { main, partes(), pintar(), entrada(delay), init() }. */
+const MODULOS = window.VT_MODULOS || {};
+for (const [k, m] of Object.entries(MODULOS)) SECCIONES[k] = m.main;
 function mainDe(sec) { return $(SECCIONES[sec] || '#tablero'); }
 function partesSeccion(sec = C.seccion) {
+  if (MODULOS[sec]) return MODULOS[sec].partes().filter(Boolean);
   if (sec === 'clientes') return [$('#crm .crm-head'), $('#crmKpis'), $('#crm .toolbar'), $('#crmLista'), $('#crmLateral')].filter(Boolean);
   if (sec === 'ventas') return [$('#ventas .crm-head'), $('#ventasKpis'), $('#ventas .toolbar'), $('#ventasTablero')].filter(Boolean);
   if (sec === 'base') return partesBase();
@@ -5329,7 +5408,7 @@ function crmRuta(h) {
   const cambiaVista = !!vb && B.vista !== vb;
   if (cambiaVista) B.vista = vb;
   const mt = /^tarea-([A-Za-z0-9]+)$/.exec(h);
-  let sec = vb ? 'base' : h === 'clientes' || h === 'ventas' ? h : h === 'mis-tareas' || mt ? 'tareas' : (m ? C.seccion : 'proyectos');
+  let sec = vb ? 'base' : h === 'clientes' || h === 'ventas' || MODULOS[h] ? h : h === 'mis-tareas' || mt ? 'tareas' : (m ? C.seccion : 'proyectos');
   if (m && C.rutaInicial && C.seccion === 'proyectos') sec = 'clientes';
   const inicial = C.rutaInicial;
   C.rutaInicial = false;
@@ -5390,6 +5469,7 @@ function entradaSeccion(sec, delay = 0) {
   if (sec === 'base') { entradaBase(delay); return; }
   if (sec === 'tareas') { entradaMisTareas(delay); return; }
   C.entro[sec] = true;
+  if (MODULOS[sec]) { MODULOS[sec].entrada(delay); return; }
   const pre = sec === 'clientes' ? '#crm' : '#ventas';
   MOV.cardIn($(pre + ' .crm-head'), delay, $$(pre + ' .crm-head-tx > *, ' + pre + ' .crm-head .row > *'), 0.1, CASCADA.interior);
   $$((sec === 'clientes' ? '#crmKpis' : '#ventasKpis') + ' .kpi').forEach((k, i) => {
@@ -5429,6 +5509,7 @@ function pintarCrm() {
   if (C.seccion === 'clientes') pintarClientes();
   if (C.seccion === 'ventas') pintarVentas();
   if (C.seccion === 'tareas') pintarMisTareas();
+  if (MODULOS[C.seccion]) MODULOS[C.seccion].pintar();
   if (C.seccion === 'base') pintarBase(); else if (C.seccion === 'clientes') pintarSubSec();
   const cargado = C.seccion === 'base' ? B.listo || S.sinDb : C.seccion === 'tareas' ? T.cargadas || S.sinDb : C.listo || S.sinDb;
   if (C.seccion !== 'proyectos' && !C.pintandoSeccion && !C.entro[C.seccion] && seccionVisible(C.seccion) && cargado) entradaSeccion(C.seccion);
@@ -10465,7 +10546,7 @@ function prepararPortal() {
   S.portal = true; S.cargando = false;
   document.body.classList.add('modo-portal');
   $('#login').hidden = true; document.body.classList.remove('con-login');
-  ['#tablero', '#crm', '#ventas'].forEach(x => { $(x).hidden = true; });
+  ['#tablero', '#crm', '#ventas', '#contenido'].forEach(x => { const el = $(x); if (el) el.hidden = true; });
   $('#portal').hidden = false;
   const v = $('#dVolver'); if (v && v.lastChild && v.lastChild.nodeType === 3) v.lastChild.nodeValue = 'Mis proyectos';
 }
@@ -11148,6 +11229,7 @@ function enlazar() {
 V.init();
 enlazar();
 enlazarPortal();
+Object.values(MODULOS).forEach((m) => { if (m.init) m.init(); });
 if (TOKEN_PORTAL) prepararPortal(); else crmRuta(location.hash.slice(1));
 pintar();
 conectar().catch((e) => { console.error(e); modoSinDatos(mensajeError(e)); });

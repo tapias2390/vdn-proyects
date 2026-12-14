@@ -103,7 +103,7 @@ date_default_timezone_set(isset($CFG['zona_horaria']) ? $CFG['zona_horaria'] : '
 /* Todas las llamadas del panel llevan esta cabecera: otro sitio no puede enviarla.
    Las excepciones: el enlace para darse de baja de una campaña (se abre desde el correo)
    y el aviso de respuestas de ManyChat (lo envía ManyChat con su clave secreta). */
-$esPublica = isset($_GET['accion']) && in_array($_GET['accion'], ['baja', 'manychat'], true);
+$esPublica = isset($_GET['accion']) && in_array($_GET['accion'], ['baja', 'manychat', 'contenidoArchivo'], true); // Contenido: vídeos e imágenes se piden sin la cabecera
 if (!$esPublica && (isset($_SERVER['HTTP_X_VITRINA']) ? $_SERVER['HTTP_X_VITRINA'] : '') !== '1') {
     fallo('Solicitud no válida.', 403);
 }
@@ -1877,6 +1877,11 @@ if ($metodo === 'POST' && !in_array($accion, ['subirParte', 'baja', 'manychat'],
     if (!is_array($E)) {
         fallo('Datos no válidos.');
     }
+}
+
+/* Contenido: la sección de redes vive en la carpeta contenido/ (módulo aparte del panel). */
+if (strpos($accion, 'contenido') === 0 && is_file(__DIR__ . '/contenido/acciones.php')) {
+    require __DIR__ . '/contenido/acciones.php';
 }
 
 try {
