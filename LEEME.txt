@@ -148,6 +148,9 @@ Lo que entiende:
 - Tablas (Excel, CSV o pegadas) con columnas como Función, Tarea, Responsable, Fecha,
   Prioridad, Estado y Detalle.
 - Subpuntos de una tarea: van a su detalle, o como tareas aparte si lo eliges.
+- Las tareas que no dicen quién quedan sin asignar, salvo que elijas a alguien en
+  "Si una tarea no dice quién".
+- Secciones como Notas, Riesgos o Consideraciones quedan sin marcar: márcalas si son tareas.
 - Hasta 500 tareas por vez. A cada responsable le llega un aviso y un solo correo.
 
 Mis tareas (arriba, junto a Proyectos):

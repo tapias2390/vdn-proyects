@@ -1888,7 +1888,7 @@ body.modo-portal .brand { pointer-events: none; }
         </details>
         <div class="imt-fuente" id="imtFuente">
           <label class="imt-lbl" for="imtTexto">Listado de funciones y tareas</label>
-          <textarea class="textarea imt-texto" id="imtTexto" rows="10" spellcheck="false" placeholder="Pega aquí el listado. Por ejemplo:&#10;&#10;# Tienda online&#10;## Carrito&#10;- Agregar productos al carrito @oscar (20/12/2026) !alta&#10;- Calcular el costo del envío&#10;## Pagos&#10;- Conectar la pasarela de pagos @david"></textarea>
+          <textarea class="textarea imt-texto" id="imtTexto" rows="10" spellcheck="false" placeholder="Pega aquí el listado. Por ejemplo:&#10;&#10;# Tienda online&#10;## Carrito&#10;- Agregar productos al carrito @oscar (30/06/2027) !alta&#10;- Calcular el costo del envío&#10;## Pagos&#10;- Conectar la pasarela de pagos @david"></textarea>
           <div class="imt-arch">
             <label class="btn btn-sm imt-subir"><input type="file" id="imtArchivo" accept=".md,.markdown,.txt,.csv,.tsv,.json,.docx,.xlsx,.xlsm"><span data-ic="upload"></span>Subir archivo</label>
             <span class="imt-arch-n" id="imtArchivoN"></span>
@@ -9066,7 +9066,7 @@ const MESES_LARGOS = new Set(['enero', 'febrero', 'marzo', 'abril', 'mayo', 'jun
 const COLORES_FUNCION = ['#2F6FDB', '#0F8A8A', '#7A5AD6', '#C2418A', '#C9661A', '#5E8A12', '#1A86B8', '#9A6B3C'];
 const CACHE_FX = { ref: null, n: -1, mapas: new Map() };
 
-function normImp(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+function normImp(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
 
 /* ---------------------------------------------------------------- funciones de un proyecto */
 /* Cada función conserva su color: se reparten en el orden en que se crearon en el proyecto. */
@@ -9190,6 +9190,28 @@ function estadoDePalabra(v) {
   for (const [rx, e] of ESTADO_PALABRA) if (rx.test(s)) return e;
   return null;
 }
+/* Una celda de tabla (o un valor de JSON) con la prioridad o el estado, aunque traiga emojis. */
+function prioridadDeCelda(v) {
+  const s = String(v == null ? '' : v), n = normImp(s).replace(/[^a-z0-9 ]+/g, ' ').trim();
+  const m = /\b(alta|urgente|critica|high|media|normal|medium|baja|low)\b/.exec(n);
+  if (m) return PRIO_PALABRA[m[1]];
+  if (/🔴|🟥/u.test(s)) return 'alta';
+  if (/🟢|🟩/u.test(s)) return 'baja';
+  if (/🟡|🟨|🟠|🟧/u.test(s)) return 'media';
+  const d = /^p?([123])$/.exec(n.replace(/\s+/g, ''));
+  return d ? { 1: 'alta', 2: 'media', 3: 'baja' }[d[1]] : null;
+}
+function estadoDeCelda(v) {
+  if (v === true) return 'hecha';
+  const s = String(v == null ? '' : v).trim(), sin = s.replace(/[\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D]/gu, '').trim();
+  const e = sin ? estadoDePalabra(sin) : null;
+  if (e) return e;
+  if (/✅|✔|☑|✓/u.test(s)) return 'hecha';
+  if (/🔄|🚧|⏩|▶/u.test(s)) return 'curso';
+  if (/👀|🔍|🧐/u.test(s)) return 'revision';
+  if (/⏳|🕐|⬜|☐|❌|⭕/u.test(s)) return 'pendiente';
+  return null;
+}
 function sacarEstado(txt) {
   let m = /^\s*(?:\[([ xX✓✔])\]|([☐⬜])|([☑✅✔✓]))\s*/u.exec(txt);
   if (m) return { estado: m[2] || m[1] === ' ' ? 'pendiente' : 'hecha', resto: txt.slice(m[0].length) };
@@ -9234,7 +9256,7 @@ function sacarResponsable(txt) {
 function separarDetalle(txt) {
   let m = /^\*\*(.+?)\*\*\s*[:.—–-]?\s*(.*)$/.exec(txt) || /^__(.+?)__\s*[:.—–-]?\s*(.*)$/.exec(txt);
   if (m) return { titulo: m[1], detalle: m[2] };
-  m = /^(?:tarea|task|paso|step|[ií]tem|actividad)\s*#?\d+\s*[:.—–-]\s*(.+)$/i.exec(txt);
+  m = /^(?:tarea|task|paso|step|[ií]tem|actividad)\s*#?\d*\s*[:.—–-]\s*(.+)$/i.exec(txt);
   if (m) return separarDetalle(m[1]);
   const i = txt.indexOf(': ');
   if (i > 1 && i <= 70) {
@@ -9251,7 +9273,7 @@ function limpiarImp(txt, enlaces) {
   s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (x, t, u) => { if (enlaces) enlaces.push(u); return t; });
   s = s.replace(/\*\*(.+?)\*\*|__(.+?)__/g, (x, a, b) => a || b).replace(/(^|[\s(])[*_]([^*_\s][^*_]*?)[*_](?=[\s).,;:!?]|$)/g, '$1$2').replace(/`([^`]*)`/g, '$1').replace(/~~(.+?)~~/g, '$1');
-  s = s.replace(/^[\s\p{Extended_Pictographic}☀-➿️‍#>]+/u, '');
+  s = s.replace(/^[\s\p{Extended_Pictographic}\u2600-\u27BF\uFE0F\u200D#>]+/u, '');
   return s.replace(/\s+/g, ' ').replace(/[\s:;,·|–—-]+$/, '').trim();
 }
 /* Una tarea a partir de una línea: estado, fecha, prioridad, responsable y detalle. */
@@ -9278,11 +9300,11 @@ function itemDeLinea(linea, funcion) {
 const RX_VINETA = /^(?:[-*+•◦▪▫‣⁃●○■□·]|[–—](?=\s)|(\d{1,3}(?:\.\d{1,3})*)[.)]?(?=\s)|[a-zA-Z][.)](?=\s))\s+(.*)$/u;
 const RX_CHECK = /^(?:\[[ xX]\]|[☐☑⬜✅✔✓])\s*\S/u;
 function tokensImp(texto) {
-  const lineas = String(texto || '').replace(/\r\n?/g, '\n').replace(/[​‌‍﻿]/g, '').split('\n');
+  const lineas = String(texto || '').replace(/\r\n?/g, '\n').replace(/[\u200B\u200C\u200D\uFEFF]/g, '').split('\n');
   const out = [];
   let blanco = true;
   for (let i = 0; i < lineas.length; i++) {
-    const crudo = lineas[i].replace(/\t/g, '    ').replace(/ /g, ' '), l = crudo.trim();
+    const crudo = lineas[i].replace(/\t/g, '    ').replace(/\u00A0/g, ' '), l = crudo.trim();
     if (!l || /^(?:```|~~~)/.test(l)) { blanco = true; continue; }
     if (/^(?:-{3,}|\*{3,}|_{3,}|={3,})$/.test(l)) { blanco = true; continue; }
     if (/^\|.*\|$/.test(l)) {
@@ -9319,6 +9341,12 @@ function esTituloSuelto(t, hayLista) {
   if (/:$/.test(s)) return s.split(/\s+/).length <= 8;
   return hayLista && s.length <= 60 && !/[.!?]$/.test(s) && s.split(/\s+/).length <= 8 && !/:\s/.test(s);
 }
+function tituloProyectoImp(t) { return limpiarImp(t).replace(/^(?:plan|proyecto|project|listado|lista|funciones|tareas|cronograma|roadmap|backlog)\b[^:]{0,40}:\s*(?=\S)/i, '').slice(0, 120); }
+/* Secciones que suelen ser notas y no tareas: se muestran, pero sin marcar. */
+function esSeccionNota(f) {
+  const n = normImp(f);
+  return !!n && (/^(?:notas?|observaciones|consideraciones|riesgos|supuestos|aclaraciones|glosario)\b/.test(n) || /^(?:resumen|recursos|referencias|comentarios|dudas|preguntas(?: abiertas)?)$/.test(n));
+}
 function nombreFuncion(t) { return limpiarImp(t).replace(/^(?:funci[oó]n|funcionalidad|m[oó]dulo)\s*\d*\s*[:·—–-]\s*/i, '').replace(/^\d+(?:\.\d+)*[.)]?\s+/, '').replace(/:$/, '').slice(0, 80).trim(); }
 
 function parsearTexto(texto, modoSub) {
@@ -9330,11 +9358,11 @@ function parsearTexto(texto, modoSub) {
   const primerH = tk.findIndex(t => t.tipo === 'h'), primerLi = tk.findIndex(t => t.tipo === 'li' || t.tipo === 'tabla');
   if (primerH >= 0 && (primerLi < 0 || primerH < primerLi)) {
     const h = tk[primerH], otros = tk.filter((t, i) => t.tipo === 'h' && i !== primerH);
-    if ((otros.length ? otros.every(t => t.nivel > h.nivel) : h.nivel === 1) && tk.length > primerH + 1) { res.titulo = limpiarImp(h.texto).replace(/^(?:proyecto|project)\s*:\s*/i, '').slice(0, 120); saltar = primerH; }
+    if ((otros.length ? otros.every(t => t.nivel > h.nivel) : h.nivel === 1) && tk.length > primerH + 1) { res.titulo = tituloProyectoImp(h.texto); saltar = primerH; }
   }
   if (!res.titulo) {
     const ip = tk.findIndex(t => (t.tipo === 'p' || t.tipo === 'h') && /^\**(?:proyecto|project|nombre del proyecto)\**\s*:/i.test(t.texto));
-    if (ip >= 0 && (primerLi < 0 || ip < primerLi)) { res.titulo = limpiarImp(tk[ip].texto.replace(/^[^:]*:/, '')).slice(0, 120); saltar = ip; }
+    if (ip >= 0 && (primerLi < 0 || ip < primerLi)) { res.titulo = tituloProyectoImp(tk[ip].texto); saltar = ip; }
   }
   /* Bloques: cada título (o línea que lo parece) abre una función con sus viñetas. */
   const bloques = [];
@@ -9436,10 +9464,10 @@ function parsearTabla(filas, funcionBase) {
       else if (!it.asignado) { it.otro = asig; it.detalle = [it.detalle, 'Responsable propuesto: ' + asig].filter(Boolean).join('\n'); }
     }
     const fv = fechaDeCelda(val('vence')); if (fv) it.vence = fv;
-    const pr = normImp(val('prioridad')); if (pr) it.prioridad = PRIO_PALABRA[pr] || ({ 1: 'alta', 2: 'media', 3: 'baja', p1: 'alta', p2: 'media', p3: 'baja' })[pr.replace(/\s+/g, '')] || it.prioridad;
-    const es = val('estado'); if (es && estadoDePalabra(es)) it.estado = estadoDePalabra(es);
+    const pr = prioridadDeCelda(val('prioridad')); if (pr) it.prioridad = pr;
+    const es = estadoDeCelda(val('estado')); if (es) it.estado = es;
     const extra = [val('detalle')];
-    if (conCabecera) cab.forEach((c, i) => { if (!c && f[i] && nombres[i]) extra.push(`${limpiarImp(nombres[i])}: ${f[i]}`); });
+    if (conCabecera) cab.forEach((c, i) => { const nc = limpiarImp(nombres[i]); if (!c && f[i] && nc && !/^(?:n[°º.o]?|nro\.?|num(?:ero)?\.?|n[uú]mero|id|#)$/i.test(nc)) extra.push(`${nc}: ${f[i]}`); });
     it.detalle = [it.detalle, ...extra.map(x => limpiarImp(x))].filter(Boolean).join('\n');
     res.items.push(it);
   }
@@ -9467,8 +9495,8 @@ function parsearJson(v) {
     const it = itemDeLinea(texto(clave(o, K.titulo)), funcion);
     const a = clave(o, K.asignado); if (a) { const id = miembroImp(texto(a)); if (id) it.asignado = id; else { it.otro = texto(a); it.detalle = [it.detalle, 'Responsable propuesto: ' + texto(a)].filter(Boolean).join('\n'); } }
     const v = clave(o, K.vence); if (v) it.vence = fechaDeCelda(v) || it.vence;
-    const p = clave(o, K.prioridad); if (p) it.prioridad = PRIO_PALABRA[normImp(p)] || it.prioridad;
-    const e = clave(o, K.estado); if (e === true) it.estado = 'hecha'; else if (e === false) it.estado = it.estado || 'pendiente'; else if (e != null && estadoDePalabra(e)) it.estado = estadoDePalabra(e);
+    const p = clave(o, K.prioridad); if (p) it.prioridad = prioridadDeCelda(p) || it.prioridad;
+    const e = clave(o, K.estado); if (e === false) it.estado = it.estado || 'pendiente'; else if (e != null && estadoDeCelda(e)) it.estado = estadoDeCelda(e);
     const d = clave(o, K.detalle); if (d) it.detalle = [it.detalle, Array.isArray(d) ? d.map(x => '• ' + texto(x)).join('\n') : texto(d)].filter(Boolean).join('\n');
     return it;
   };
@@ -9608,7 +9636,7 @@ async function leerArchivoTareas(file) {
   return { texto };
 }
 /* Tareas listas para crear (sin repetidas y como mucho IMP_MAX). También las usa «Nuevo proyecto». */
-function tareasDeTexto(texto, modoSub) { return depurarImp(parsearListado(texto, modoSub).items); }
+function tareasDeTexto(texto, modoSub) { return depurarImp(parsearListado(texto, modoSub).items).filter(x => !esSeccionNota(x.funcion)); }
 function depurarImp(items) {
   const vistos = new Set(), out = [];
   for (const x of items || []) {
@@ -9686,12 +9714,16 @@ function analizarImp() {
   const res = IMT.fuente && IMT.fuente.items ? IMT.fuente : parsearListado($('#imtTexto').value, IMT.sub);
   const items = depurarImp(res.items);
   const pid = destinoImp(), existentes = new Set(pid ? tareasDe(pid).map(t => normImp(t.titulo)) : []);
-  items.forEach((x, i) => { x.k = i; x.existe = existentes.has(normImp(x.titulo)); });
+  items.forEach((x, i) => { x.k = i; x.id = normImp(x.titulo) + '|' + normImp(x.funcion); x.existe = existentes.has(normImp(x.titulo)); x.nota = esSeccionNota(x.funcion); });
   IMT.res = Object.assign({}, res, { items, total: (res.items || []).length });
   if (!IMT.nombreTocado && $('#imtProyecto').value === '__nuevo' && !IMT.pidCreado) $('#imtNombre').value = res.titulo || '';
   pintarPrevImp();
 }
-function marcadaImp(x) { return x.existe ? IMT.excl.has('+' + x.k) : !IMT.excl.has(x.k); }
+function marcadaImp(x) { return x.existe || x.nota ? IMT.excl.has('+' + x.id) : !IMT.excl.has(x.id); }
+function ponerImp(x, si) {
+  if (x.existe || x.nota) { if (si) IMT.excl.add('+' + x.id); else IMT.excl.delete('+' + x.id); }
+  else if (si) IMT.excl.delete(x.id); else IMT.excl.add(x.id);
+}
 function itemsElegidos() { return IMT.res ? IMT.res.items.filter(marcadaImp) : []; }
 /* Colores de la vista previa: las funciones que ya tiene el proyecto conservan el suyo. */
 function coloresPrevImp(items) {
@@ -9715,6 +9747,8 @@ function pintarPrevImp() {
     if (bits.length) res += ' · ' + bits.join(' · ');
     if (r.total > IMP_MAX) res += `<br><span class="late">Solo se importan las primeras ${IMP_MAX}.</span>`;
     if (yaEstan) res += `<br><span class="muted">${yaEstan === 1 ? 'Una ya está' : yaEstan + ' ya están'} en el proyecto: no se repiten, salvo que las marques.</span>`;
+    const notas = [...new Set(items.filter(x => x.nota).map(x => x.funcion))];
+    if (notas.length) res += `<br><span class="muted">Dejé sin marcar ${notas.slice(0, 3).map(n => '«' + esc(n) + '»').join(', ')}: ${notas.length === 1 ? 'parece una sección' : 'parecen secciones'} de notas. Márcala${notas.length === 1 ? '' : 's'} si son tareas.</span>`;
     if (otros.length) res += `<br><span class="soon">${esc(otros.slice(0, 4).join(', '))}${otros.length > 4 ? '…' : ''} no ${otros.length === 1 ? 'es' : 'son'} del equipo: esas tareas quedan sin responsable y el nombre va en el detalle.</span>`;
   }
   const rs = $('#imtRes'); if (rs._h !== res) { rs._h = res; rs.innerHTML = res; }
@@ -9855,11 +9889,10 @@ function importarEnlazar() {
   $('#imtAyuda').addEventListener('toggle', (e) => { lsSet('vitrina.imtAyuda', e.target.open ? '1' : '0'); });
   $('#imtPrev').addEventListener('change', (e) => {
     const it = e.target.closest('[data-imt-item]'), g = e.target.closest('[data-imt-grupo]');
-    const poner = (x, si) => { if (x.existe) { if (si) IMT.excl.add('+' + x.k); else IMT.excl.delete('+' + x.k); } else if (si) IMT.excl.delete(x.k); else IMT.excl.add(x.k); };
-    if (it) { const x = IMT.res.items.find(y => y.k === +it.dataset.imtItem); if (x) poner(x, it.checked); }
+    if (it) { const x = IMT.res.items.find(y => y.k === +it.dataset.imtItem); if (x) ponerImp(x, it.checked); }
     else if (g) {
       const claves = [...new Set(IMT.res.items.map(x => normImp(x.funcion)))], k = claves[+g.dataset.imtGrupo];
-      for (const x of IMT.res.items) if (normImp(x.funcion) === k) poner(x, g.checked);
+      for (const x of IMT.res.items) if (normImp(x.funcion) === k) ponerImp(x, g.checked);
     } else return;
     pintarPrevImp();
   });
