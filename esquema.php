@@ -1,18 +1,11 @@
 <?php
 /*
  * Vitrina de Proyectos · VDN Value
- * Tablas del panel. Lo usan instalar.php (instalación nueva) y api.php
- * (app/Core/Migracion.php: actualización automática sin tocar los datos).
+ * Tablas del panel. Lo usan instalar.php (instalación nueva) y api.php (actualización automática).
  * "mysql" para el hosting; "sqlite" solo para pruebas locales.
  */
 
-if (!defined('VT_VERSION_ESQUEMA')) {
-    /* 3: tabla vt_publicaciones (sección Contenido: reels, carruseles e historias).
-       4: una pieza es única por mes + cuenta + formato + código (el carrusel C5 y el reel C5 conviven).
-       5: base de datos de negocios (vt_negocios, vt_importaciones, vt_campanas, vt_envios).
-       6: tareas de cada proyecto (vt_tareas). */
-    define('VT_VERSION_ESQUEMA', 6);
-}
+define('VT_VERSION_ESQUEMA', 7);
 
 function vt_esquema($dialecto)
 {
@@ -65,6 +58,19 @@ function vt_esquema($dialecto)
         'vt_cronometros' => [[
             'miembro VARCHAR(40) NOT NULL PRIMARY KEY', 'proyecto_id VARCHAR(40) NOT NULL', 'inicio BIGINT NOT NULL',
         ], []],
+        /* v5: tareas de cada proyecto, con responsable, estado y fecha límite */
+        'vt_tareas' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'proyecto_id VARCHAR(40) NOT NULL', 'titulo VARCHAR(160) NOT NULL', 'detalle TEXT NULL',
+            'funcion VARCHAR(120) NULL', 'asignado VARCHAR(40) NULL', "estado VARCHAR(12) NOT NULL DEFAULT 'pendiente'", "prioridad VARCHAR(10) NOT NULL DEFAULT 'media'",
+            'vence VARCHAR(10) NULL', 'orden DOUBLE NOT NULL DEFAULT 0', 'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL',
+            'actualizado BIGINT NOT NULL', 'hecha_en BIGINT NULL', 'hecha_por VARCHAR(40) NULL',
+        ], [['proyecto_id', false], ['asignado', false]]],
+        /* v6: avisos de cada persona (por ahora, cuando le asignan una tarea) */
+        'vt_avisos' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'para VARCHAR(40) NOT NULL', 'de VARCHAR(40) NULL', "tipo VARCHAR(20) NOT NULL DEFAULT 'asignada'",
+            'tarea_id VARCHAR(40) NULL', 'proyecto_id VARCHAR(40) NULL', "titulo VARCHAR(200) NOT NULL DEFAULT ''", 'n INT NOT NULL DEFAULT 1',
+            'vence VARCHAR(10) NULL', 'creado BIGINT NOT NULL', 'leido BIGINT NULL',
+        ], [['para, creado', false], ['tarea_id', false]]],
         /* ---- CRM ---- */
         'vt_clientes' => [[
             'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(160) NOT NULL', 'contacto VARCHAR(120) NULL', 'cargo VARCHAR(80) NULL',
@@ -110,47 +116,39 @@ function vt_esquema($dialecto)
             'creada BIGINT NOT NULL', 'expira BIGINT NOT NULL', 'visto BIGINT NULL',
         ], [['cliente_id', false], ['enlace', false]]],
         'vt_ajustes' => [['clave VARCHAR(40) NOT NULL PRIMARY KEY', 'valor TEXT NULL'], []],
-        /* ---- Contenido de redes: una fila por pieza (reel, carrusel, historia) de cada mes ---- */
-        'vt_publicaciones' => [[
-            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'mes VARCHAR(7) NOT NULL', 'cuenta VARCHAR(60) NOT NULL', 'pieza VARCHAR(20) NOT NULL',
-            "formato VARCHAR(12) NOT NULL DEFAULT 'reel'", 'fecha VARCHAR(10) NULL', 'fecha_manual TINYINT NOT NULL DEFAULT 0',
-            'palabra VARCHAR(20) NULL', 'titular VARCHAR(200) NULL', 'texto TEXT NULL', 'hashtags VARCHAR(400) NULL',
-            'video VARCHAR(300) NULL', 'portada VARCHAR(300) NULL', "origen VARCHAR(10) NOT NULL DEFAULT 'carpeta'",
-            "estado VARCHAR(12) NOT NULL DEFAULT 'listo'", 'publicado_en BIGINT NULL', 'publicado_por VARCHAR(40) NULL',
-            'notas TEXT NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
-        ], [['mes, cuenta, formato, pieza', true], ['mes, fecha', false]]],
-        /* ---- Base de datos de negocios: importados de Excel, campañas por WhatsApp o correo y prospectos ---- */
+        /* ---- Base de datos de negocios y campañas ---- */
+        'vt_bd_lotes' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(200) NOT NULL', 'localidad VARCHAR(100) NULL', "pais VARCHAR(2) NOT NULL DEFAULT 'ES'",
+            'filas INT NOT NULL DEFAULT 0', 'nuevos INT NOT NULL DEFAULT 0', 'actualizados INT NOT NULL DEFAULT 0',
+            'listo TINYINT NOT NULL DEFAULT 0', 'fecha BIGINT NOT NULL', 'por VARCHAR(40) NULL',
+        ], []],
         'vt_negocios' => [[
-            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(160) NOT NULL', 'tipo VARCHAR(80) NULL', 'zona VARCHAR(80) NULL',
-            'ciudad VARCHAR(80) NULL', "pais VARCHAR(2) NOT NULL DEFAULT 'ES'", 'direccion VARCHAR(200) NULL', 'telefono VARCHAR(40) NULL',
-            'correo VARCHAR(160) NULL', 'web VARCHAR(200) NULL', 'instagram VARCHAR(120) NULL', 'contacto VARCHAR(120) NULL', 'notas TEXT NULL',
-            "estado VARCHAR(12) NOT NULL DEFAULT 'nuevo'", 'respuesta TEXT NULL', 'respondio_en BIGINT NULL', 'respuesta_campana VARCHAR(40) NULL',
-            'contactado_en BIGINT NULL', 'cliente_id VARCHAR(40) NULL', 'importacion_id VARCHAR(40) NULL',
-            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
-        ], [['importacion_id', false], ['estado', false]]],
-        'vt_importaciones' => [[
-            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'archivo VARCHAR(200) NOT NULL', 'ciudad VARCHAR(80) NULL', 'filas INT NOT NULL DEFAULT 0',
-            'nuevos INT NOT NULL DEFAULT 0', 'actualizados INT NOT NULL DEFAULT 0', 'omitidos INT NOT NULL DEFAULT 0',
-            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL',
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'lote_id VARCHAR(40) NOT NULL', 'nombre VARCHAR(200) NOT NULL',
+            'email VARCHAR(160) NULL', 'whatsapp VARCHAR(20) NULL', 'datos MEDIUMTEXT NOT NULL', 'actualizado BIGINT NOT NULL',
+        ], [['lote_id', false], ['email', false]]],
+        'vt_bd_estados' => [[
+            'negocio_id VARCHAR(40) NOT NULL PRIMARY KEY', "estado VARCHAR(12) NOT NULL DEFAULT 'nuevo'", 'zona VARCHAR(100) NULL',
+            'notas TEXT NULL', 'ultimo_contacto BIGINT NULL', 'cliente_id VARCHAR(40) NULL', 'actualizado BIGINT NOT NULL', 'por VARCHAR(40) NULL',
+            'respuesta BIGINT NULL', 'respuesta_texto VARCHAR(500) NULL', 'respuesta_via VARCHAR(12) NULL', 'respuesta_campana VARCHAR(40) NULL',
+            'mc_wa VARCHAR(40) NULL', 'mc_correo VARCHAR(40) NULL',
         ], []],
         'vt_campanas' => [[
-            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(120) NOT NULL', "canal VARCHAR(10) NOT NULL DEFAULT 'whatsapp'",
-            "via VARCHAR(12) NOT NULL DEFAULT 'manual'", 'asunto VARCHAR(200) NULL', 'texto TEXT NOT NULL',
-            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(160) NOT NULL', 'canal VARCHAR(10) NOT NULL',
+            "empresa_vdn VARCHAR(10) NOT NULL DEFAULT 'value'", 'asunto VARCHAR(200) NULL', 'texto TEXT NOT NULL', 'filtro VARCHAR(300) NULL',
+            'total INT NOT NULL DEFAULT 0', 'enviados INT NOT NULL DEFAULT 0', 'saltados INT NOT NULL DEFAULT 0', 'errores INT NOT NULL DEFAULT 0',
+            "estado VARCHAR(12) NOT NULL DEFAULT 'activa'", 'creada BIGINT NOT NULL', 'actualizado BIGINT NOT NULL', 'por VARCHAR(40) NULL',
+            "via VARCHAR(10) NOT NULL DEFAULT 'panel'", 'flujo VARCHAR(120) NULL', 'respuestas INT NOT NULL DEFAULT 0',
         ], []],
         'vt_envios' => [[
-            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'campana_id VARCHAR(40) NOT NULL', 'negocio_id VARCHAR(40) NOT NULL',
-            "canal VARCHAR(10) NOT NULL DEFAULT 'whatsapp'", 'destino VARCHAR(160) NULL', 'mensaje TEXT NULL',
-            "estado VARCHAR(12) NOT NULL DEFAULT 'pendiente'", 'error VARCHAR(255) NULL', 'enviado_en BIGINT NULL', 'enviado_por VARCHAR(40) NULL',
-            'creado BIGINT NOT NULL',
-        ], [['campana_id', false], ['negocio_id', false]]],
-        /* ---- Tareas de cada proyecto: por hacer → en curso → en revisión → hecha ---- */
-        'vt_tareas' => [[
-            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'proyecto_id VARCHAR(40) NOT NULL', 'titulo VARCHAR(200) NOT NULL', 'descripcion TEXT NULL',
-            "estado VARCHAR(12) NOT NULL DEFAULT 'pendiente'", "prioridad VARCHAR(10) NOT NULL DEFAULT 'media'", 'encargado VARCHAR(40) NULL',
-            'vence VARCHAR(10) NULL', 'hecha_en BIGINT NULL', 'hecha_por VARCHAR(40) NULL', 'orden BIGINT NOT NULL DEFAULT 0',
-            'creado_por VARCHAR(40) NULL', 'creado BIGINT NOT NULL', 'actualizado BIGINT NOT NULL',
-        ], [['proyecto_id', false], ['estado', false]]],
+            'campana_id VARCHAR(40) NOT NULL', 'negocio_id VARCHAR(40) NOT NULL', 'orden INT NOT NULL DEFAULT 0', 'destino VARCHAR(160) NOT NULL',
+            "estado VARCHAR(10) NOT NULL DEFAULT 'pendiente'", 'auto TINYINT NOT NULL DEFAULT 0', 'fecha BIGINT NULL', 'por VARCHAR(40) NULL',
+            'error VARCHAR(300) NULL', 'token_baja CHAR(64) NULL', 'mc_id VARCHAR(40) NULL', 'mc_revisado BIGINT NULL', 'respuesta BIGINT NULL',
+            'PRIMARY KEY (campana_id, negocio_id)',
+        ], [['negocio_id', false], ['token_baja', false], ['auto, fecha', false]]],
+        'vt_bajas' => [[
+            'canal VARCHAR(10) NOT NULL', 'destino VARCHAR(160) NOT NULL', 'fecha BIGINT NOT NULL', "origen VARCHAR(10) NOT NULL DEFAULT 'enlace'",
+            'PRIMARY KEY (canal, destino)',
+        ], []],
     ];
     $sql = [];
     foreach ($tablas as $tabla => $def) {
@@ -178,6 +176,24 @@ function vt_columnas_nuevas()
     return [
         'vt_usuarios' => ['correo' => 'VARCHAR(160) NULL'],
         'vt_proyectos' => ['cliente_id' => 'VARCHAR(40) NULL'],
+        /* v4: respuestas a las campañas y ManyChat */
+        'vt_bd_estados' => [
+            'respuesta' => 'BIGINT NULL', 'respuesta_texto' => 'VARCHAR(500) NULL', 'respuesta_via' => 'VARCHAR(12) NULL',
+            'respuesta_campana' => 'VARCHAR(40) NULL', 'mc_wa' => 'VARCHAR(40) NULL', 'mc_correo' => 'VARCHAR(40) NULL',
+        ],
+        'vt_campanas' => ['via' => "VARCHAR(10) NOT NULL DEFAULT 'panel'", 'flujo' => 'VARCHAR(120) NULL', 'respuestas' => 'INT NOT NULL DEFAULT 0'],
+        'vt_envios' => ['mc_id' => 'VARCHAR(40) NULL', 'mc_revisado' => 'BIGINT NULL', 'respuesta' => 'BIGINT NULL'],
+        /* v7: la función (módulo o parte del proyecto) de cada tarea, para agruparlas y filtrarlas */
+        'vt_tareas' => ['funcion' => 'VARCHAR(120) NULL'],
+    ];
+}
+
+/* Columnas que cambiaron de tipo. Solo en MySQL: en SQLite el tipo no limita lo que se guarda. */
+function vt_tipos_nuevos()
+{
+    return [
+        /* v6: el orden de las tarjetas del tablero admite decimales, para dejar una entre otras dos */
+        'vt_tareas' => ['orden' => 'DOUBLE NOT NULL DEFAULT 0'],
     ];
 }
 
@@ -188,27 +204,6 @@ function vt_tiene_columna(PDO $db, $tabla, $columna)
         return true;
     } catch (Throwable $e) {
         return false;
-    }
-}
-
-/*
- * Versión 4: el índice único de vt_publicaciones pasa de (mes, cuenta, pieza) a (mes, cuenta, formato, pieza).
- * CREATE TABLE IF NOT EXISTS no cambia una tabla que ya existe, así que se rehace solo el índice.
- */
-function vt_indice_publicaciones(PDO $db, $dialecto)
-{
-    $nombre = 'ix_publicaciones_1';
-    if ($dialecto === 'mysql') {
-        $cols = $db->query("SHOW INDEX FROM vt_publicaciones WHERE Key_name = '" . $nombre . "'")->fetchAll();
-        if (count($cols) === 3) {
-            $db->exec('ALTER TABLE vt_publicaciones DROP INDEX ' . $nombre . ', ADD UNIQUE KEY ' . $nombre . ' (mes, cuenta, formato, pieza)');
-        }
-        return;
-    }
-    $cols = $db->query('PRAGMA index_info(' . $nombre . ')')->fetchAll();
-    if (count($cols) === 3) {
-        $db->exec('DROP INDEX ' . $nombre);
-        $db->exec('CREATE UNIQUE INDEX ' . $nombre . ' ON vt_publicaciones (mes, cuenta, formato, pieza)');
     }
 }
 
@@ -232,10 +227,26 @@ function vt_migrar(PDO $db, $dialecto)
             }
         }
     }
-    vt_indice_publicaciones($db, $dialecto);
+    if ($dialecto === 'mysql') {
+        foreach (vt_tipos_nuevos() as $tabla => $cols) {
+            foreach ($cols as $col => $def) {
+                $tipo = '';
+                try {
+                    $st = $db->prepare('SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+                    $st->execute([$tabla, $col]);
+                    $tipo = strtolower((string) $st->fetchColumn());
+                } catch (Throwable $e) {
+                    $tipo = '';
+                }
+                if ($tipo !== strtolower(strtok($def, ' '))) {
+                    $db->exec('ALTER TABLE ' . $tabla . ' MODIFY ' . $col . ' ' . $def);
+                }
+            }
+        }
+    }
     $hay = $db->prepare('SELECT COUNT(*) FROM vt_meta WHERE clave = ?');
     $ins = $db->prepare('INSERT INTO vt_meta (clave, valor) VALUES (?, ?)');
-    foreach (['cambios' => 1, 'esquema' => VT_VERSION_ESQUEMA] as $clave => $valor) {
+    foreach (['cambios' => 1, 'bd' => 1, 'esquema' => VT_VERSION_ESQUEMA] as $clave => $valor) {
         $hay->execute([$clave]);
         $n = (int) $hay->fetchColumn();
         $hay->closeCursor();

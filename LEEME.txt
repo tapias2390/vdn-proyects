@@ -1,11 +1,17 @@
 VITRINA DE PROYECTOS · VDN VALUE
 ================================
 
-Panel para subir proyectos HTML en .zip, verlos en vivo, dejar notas
-y llevar el estado, las horas y el encargado de cada proyecto.
+Panel para crear proyectos, repartirlos en tareas con responsable y fecha
+(en lista o en un tablero de tarjetas), subir su HTML en .zip, verlos en vivo,
+dejar notas y llevar el estado, las horas y el encargado de cada uno.
+Cada persona ve sus tareas de todos los proyectos, si las cumplió a tiempo,
+y recibe un aviso cuando le asignan una.
 Incluye un CRM: clientes, seguimientos, embudo de ventas, mensajes por
 WhatsApp y correo con plantillas, un portal para cada cliente y avisos
-automáticos por correo.
+automáticos por correo. Y una base de datos de negocios: se importa desde
+Excel, se filtra por zona, tipo de negocio y contacto, y se le envían
+campañas por WhatsApp, por correo o por ManyChat. Quien responde pasa a
+Prospectos y el equipo recibe un aviso por correo.
 Funciona con PHP y MySQL en el hosting de mi.com.co (cPanel).
 
 
@@ -13,8 +19,11 @@ REQUISITOS
 ----------
 - PHP 7.3 o superior (mejor 8.1 o más nuevo) con la extensión pdo_mysql.
 - Una base de datos MySQL o MariaDB.
-- Para guardar la contraseña del correo: la extensión openssl de PHP (viene activa casi siempre).
-- Certificado SSL (HTTPS). El .htaccess lo obliga y el portal de los clientes lo necesita.
+- Para guardar la contraseña del correo y la clave de ManyChat: la extensión openssl de PHP
+  (viene activa casi siempre).
+- Para ManyChat (opcional): el plan Pro de ManyChat y que el hosting permita conexiones
+  salientes (PHP con curl, activo casi siempre).
+- Recomendado: certificado SSL (HTTPS). El portal de los clientes lo necesita para ser seguro.
 
 
 INSTALACIÓN NUEVA (unos 10 minutos)
@@ -28,43 +37,40 @@ INSTALACIÓN NUEVA (unos 10 minutos)
    - Anota los nombres completos. cPanel les pone el prefijo de tu cuenta,
      por ejemplo: micuenta_vitrina
 
-3. Abre el "Administrador de archivos" y sube la carpeta del panel a public_html
-   (por ejemplo public_html/proyectos). No subas un .env de tu computador.
+3. Abre el "Administrador de archivos" y entra a public_html.
 
-4. En el navegador abre:  https://tudominio.com/proyectos/instalar.php
+4. Sube vitrina-vdnvalue.zip. Clic derecho sobre el archivo → "Extract" (Extraer).
+   Se crea la carpeta public_html/vitrina. Después puedes borrar el .zip.
+
+5. En el navegador abre:  https://tudominio.com/vitrina/instalar.php
    - Escribe el servidor (localhost), la base de datos, el usuario y la contraseña de MySQL.
-   - Revisa las contraseñas del equipo y quiénes son administradores.
-   - Pulsa "Instalar". Se crean las tablas y el archivo .env.
+   - Revisa las contraseñas del equipo. Puedes cambiarlas ahí.
+   - Pulsa "Instalar".
 
-5. Copia los accesos que aparecen. No se vuelven a mostrar.
+6. Copia los accesos que aparecen. No se vuelven a mostrar.
 
-6. Borra el archivo instalar.php desde el Administrador de archivos.
+7. Borra el archivo instalar.php desde el Administrador de archivos.
 
-7. Entra al panel:  https://tudominio.com/proyectos/  (abre index.php)
+8. Entra al panel:  https://tudominio.com/vitrina/
 
-Otra forma (sin instalador): crea el .env a mano copiando .env.example y pon los datos
-de MySQL. Después abre instalar.php: usa ese .env sin cambiarlo y te pide la contraseña
-de MySQL para confirmar que eres el dueño. O importa en phpMyAdmin un .sql con las tablas
-y los usuarios; en ese caso no hace falta instalar.php (bórralo).
-
-Nota: los archivos que empiezan con punto (.htaccess, .user.ini, .env) están ocultos
+Nota: los archivos que empiezan con punto (.htaccess, .user.ini) están ocultos
 en el Administrador de archivos. Para verlos: Configuración → Mostrar archivos ocultos.
 
 
 ACTUALIZAR (si ya tenías el panel instalado)
 --------------------------------------------
-Esta versión trae el CRM, el portal del cliente, los correos y el historial de versiones.
-1. En el Administrador de archivos, entra a la carpeta del panel.
-2. Borra el index.html viejo si existe. Sube index.php, api.php, .htaccess y las carpetas
-   app/, assets/ y config/, y reemplaza los anteriores. (esquema.php ya no va en la raíz:
-   ahora está en app/Install/.)
-3. No borres .env (o config.php si tu instalación es antigua) ni la carpeta datos/.
-   Ahí están la conexión y los archivos. Un config.php antiguo sigue funcionando;
-   si quieres pasarlo a .env, copia .env.example como .env, pon los mismos datos
-   y borra config.php.
-4. Recomendado: agrega al .env las líneas APP_URL y APP_KEY (mira .env.example).
-5. Abre el panel. La primera vez crea solo las tablas nuevas, sin tocar lo que había.
+Esta versión trae "Importar tareas": pegas o subes el listado de funciones y tareas
+de un proyecto y se crean todas de una vez, cada una con su función.
+Antes: avisos al asignar tareas, Mis tareas, tablero de tarjetas, ManyChat y Envíos.
+1. En el Administrador de archivos, entra a public_html/vitrina.
+2. Sube estos 3 archivos y reemplaza los anteriores:
+   index.html, api.php y esquema.php (los tres cambiaron).
+   Si quieres, sube también .htaccess y LEEME.txt.
+3. No borres config.php ni la carpeta datos/. Ahí están la conexión y los archivos.
+4. Abre el panel en el navegador. La primera vez crea solo las tablas y columnas nuevas.
 Proyectos, notas, horas y contraseñas se conservan.
+Si ves "Falta el archivo esquema.php" o "esquema.php es de una versión anterior",
+sube el esquema.php nuevo y recarga.
 
 
 USUARIOS
@@ -74,6 +80,97 @@ David y Nicolas quedan como administradores (se puede cambiar al instalar).
 Los administradores restablecen contraseñas, eliminan proyectos y clientes,
 y configuran el correo del panel.
 Cada persona cambia su contraseña desde su nombre, arriba a la derecha.
+
+
+PROYECTOS Y TAREAS
+------------------
+Crear un proyecto: "Nuevo proyecto" (arriba, en Proyectos).
+- Nombre, encargado, cliente, estado, prioridad, entrega, horas y descripción.
+- Tareas: escribe una por línea, o pega un listado con funciones (ver "Importar tareas").
+  Las que no dicen quién quedan para el encargado.
+- El .zip es opcional: súbelo ahora o después con "Nueva versión".
+
+Pestaña Tareas (la primera de cada proyecto):
+- Escribe la tarea y pulsa Enter. Elige a quién se asigna y la fecha límite.
+- La casilla la marca como hecha. El menú de cada tarea cambia su estado:
+  Por hacer, En curso, En revisión o Hecha.
+- Pulsa una tarea para editarla: título, responsable, estado, prioridad, fecha y detalle.
+- Arriba se ve el avance: cuántas están hechas, cuántas en cada estado y cuántas vencidas.
+- Eliminar: quien creó la tarea o un administrador.
+
+Vista Tareas (junto a Tablero y Lista) para controlar el trabajo del equipo:
+- Columnas por estado. Arrastra una tarea a otra columna para cambiar su estado.
+- Indicadores: abiertas, vencidas, para esta semana y hechas en los últimos 7 días.
+  Pulsa uno para filtrar.
+- Filtra por persona (las caras de arriba) y busca por nombre de tarea o de proyecto.
+- "Nueva tarea" crea una tarea en el proyecto que elijas.
+
+Control en todo el panel:
+- La tarjeta de cada proyecto muestra sus tareas hechas y las vencidas.
+- La vista Lista tiene la columna Tareas.
+- A la derecha, "Tareas abiertas" muestra cuántas lleva cada persona (y cuántas vencidas).
+  Pulsa una persona para ver solo sus tareas.
+- "Mis tareas" (arriba) muestra un aviso rojo con tus tareas de hoy o vencidas,
+  y el saludo las resume.
+- El historial del proyecto anota quién crea, asigna, cambia y termina cada tarea.
+
+Tablero del proyecto (como Trello):
+- Arriba de la vista previa está "Vista previa | Tablero". Un proyecto sin .zip abre en el tablero.
+- Cuatro columnas: Por hacer, En curso, En revisión y Hecha.
+- Arrastra una tarjeta a otra columna para cambiar su estado, o dentro de la misma para ordenarla.
+  En el celular: mantén pulsada la tarjeta un momento y arrástrala.
+- "Añadir una tarjeta" al pie de cada columna: escribe y pulsa Enter (sigue abierto para la siguiente).
+- Cada tarjeta muestra su función, la prioridad, la fecha límite (verde si se hizo a tiempo,
+  roja si está vencida, amarilla si vence pronto) y quién la tiene.
+- Las caras de arriba filtran las tarjetas por persona, y el menú de funciones muestra
+  solo las de una función. Pulsa una tarjeta para editarla.
+
+Importar tareas (con el plan que armaste en tu asistente de IA, un Word o un Excel):
+1. Abre "Importar tareas" (en Proyectos, junto a "Nuevo proyecto"). También está en el
+   tablero de cada proyecto ("Importar") y en su pestaña Tareas.
+2. En "¿Cómo traigo el listado…?" pulsa "Copiar las instrucciones" y envíalas en el chat
+   donde armaste el proyecto. Te devuelve el listado así:
+     # Nombre del proyecto
+     ## Nombre de la función
+     - Tarea @responsable (dd/mm/aaaa) !alta
+       - Detalle de la tarea (opcional)
+3. Copia la respuesta y pégala en el importador. Si te dio un archivo (.md, .docx,
+   .xlsx o .csv), súbelo o suéltalo encima.
+4. Revisa la vista previa: cada función con sus tareas, responsable, fecha y prioridad.
+   Quita con la casilla lo que no quieras importar.
+5. Elige el proyecto: uno nuevo (el nombre sale del título del listado) o uno existente.
+   Las tareas que ya están en ese proyecto no se repiten.
+6. Pulsa "Importar". El proyecto se abre en su tablero.
+Lo que entiende:
+- Títulos (#, ##, ###) o líneas en negrita = funciones. Viñetas o números = tareas.
+- @nombre = responsable (si no es del equipo, queda en el detalle). [x] = ya está hecha.
+- Fechas: 20/12/2026, 2026-12-20 o "20 de diciembre". Prioridad: !alta, !media, !baja.
+- Tablas (Excel, CSV o pegadas) con columnas como Función, Tarea, Responsable, Fecha,
+  Prioridad, Estado y Detalle.
+- Subpuntos de una tarea: van a su detalle, o como tareas aparte si lo eliges.
+- Hasta 500 tareas por vez. A cada responsable le llega un aviso y un solo correo.
+
+Mis tareas (arriba, junto a Proyectos):
+- Todas tus tareas de todos los proyectos: vencidas, para hoy, próximos 7 días,
+  más adelante, sin fecha y hechas.
+- Filtro por persona: "Tú", cada miembro del equipo o "Todo el equipo".
+- Cada tarea hecha dice si se cumplió "A tiempo" (hasta el día de su fecha límite)
+  o cuántos días tarde. Las vencidas dicen hace cuánto.
+- Indicadores: abiertas, vencidas, cumplidas a tiempo (con el % de cumplimiento)
+  y entregadas tarde (con el retraso medio). Pulsa uno para filtrar.
+- A la derecha, el cumplimiento de cada persona: a tiempo, tarde y vencidas.
+  Elige el periodo: todo el tiempo, este mes, el mes pasado o los últimos 90 días.
+  Las tareas sin fecha límite no cuentan.
+
+Avisos al asignar una tarea:
+- La campana (arriba a la derecha) cuenta los avisos sin leer. Al abrirla ves
+  quién te asignó qué y en qué proyecto. Pulsa un aviso para abrir la tarea.
+- Si tienes el panel abierto, el aviso sale también abajo, con "Ver tarea".
+- Avisos en el escritorio: en la campana, "Activar avisos en el escritorio" y acepta
+  el permiso del navegador. Así te avisa aunque el panel esté en otra pestaña o minimizado
+  (con el panel abierto en el navegador; si lo cierras, te llega el correo).
+- También te llega un correo (con el "Correo del panel" activo y tu correo en
+  "Mi correo para avisos"). El botón del correo abre la tarea directamente.
 
 
 PROYECTOS Y VERSIONES
@@ -94,7 +191,6 @@ CRM: CLIENTES Y VENTAS
 - Historial de cada cliente: llamadas, reuniones, WhatsApp, correos y notas.
 - Seguimientos con fecha: el panel avisa los de hoy y los vencidos.
 - Ventas: embudo por etapas. Arrastra cada oportunidad de una etapa a otra.
-  Al ganarla, el prospecto pasa a ser cliente.
 - Escribir al cliente: WhatsApp o correo con plantillas ({nombre}, {empresa},
   {proyecto}, {enlace}, {yo}, {equipo}). Lo enviado queda en su historial.
 - Vincula proyectos a un cliente desde la ficha o en Detalles del proyecto.
@@ -115,7 +211,6 @@ No necesita usuario ni contraseña: entra con un enlace privado.
 5. "Revocar" o "Revocar todos" cierra el acceso al momento.
 Seguridad: en la base solo se guarda una huella (hash) del enlace. Sin el enlace
 nadie entra. El cliente no puede ver datos del equipo ni proyectos de otros clientes.
-Quien pruebe muchos enlaces falsos desde la misma conexión queda bloqueado 15 minutos.
 
 
 CORREOS AUTOMÁTICOS (opcional)
@@ -138,27 +233,111 @@ Cómo activarlo:
    - Correo que envía: avisos@tudominio.com
 4. Pulsa "Enviar prueba" y luego "Guardar".
 5. Cada persona pone su correo en su nombre → "Mi correo para avisos".
-La contraseña del correo se guarda cifrada en la base de datos (con la clave APP_KEY del .env).
-También puedes configurarlo en el .env con las líneas MAIL_... (mira .env.example);
-en ese caso el panel usa esos datos y no deja cambiarlos desde el navegador.
+La contraseña del correo se guarda cifrada en la base de datos.
 Si el puerto 465 no funciona, prueba 587 con STARTTLS, o la opción mail() de PHP.
 Cada cliente tiene la casilla "Avisarle por correo" en su pestaña Portal.
 
 
+BASE DE DATOS Y CAMPAÑAS
+------------------------
+Está en Clientes → Base de datos.
+1. "Importar Excel": sube un .xlsx o .csv con negocios. La primera fila lleva los títulos
+   (nombre, tipo, dirección, teléfono, correo, web, Instagram…). El panel reconoce las columnas,
+   la localidad y las zonas por la dirección. Si importas otra vez el mismo archivo, se actualizan
+   los datos y se conservan el estado y las notas de cada negocio.
+2. Filtra por localización (localidad y zona), tipo de negocio, estado y contacto
+   (con WhatsApp, teléfono, correo, web o Instagram).
+3. Con el filtro listo, pulsa "WhatsApp a N" o "Correo a N":
+   - WhatsApp: se abre WhatsApp con el mensaje listo para cada negocio. Tú lo envías
+     y pasas al siguiente. Solo se incluyen móviles.
+   - Correo: con el correo del panel activo, los correos salen solos desde el servidor,
+     uno por uno, con un enlace para darse de baja. Las respuestas llegan al correo de quien
+     envía (su nombre → "Mi correo para avisos"). Con el correo apagado, se abre un borrador
+     en Gmail u Outlook para cada negocio.
+4. Límite por hora: en "Correo del panel" eliges cuántos correos de campaña salen por hora
+   (50 si no cambias nada). Pregunta a soporte de mi.com.co el límite de tu plan y pon uno menor.
+   Si la campaña tiene más correos, sigue la hora siguiente mientras el panel esté abierto.
+5. Quien pulsa "darse de baja" queda en "No contactar" y no recibe más campañas.
+   Nadie recibe dos veces la misma campaña, aunque su correo esté en dos negocios.
+6. Cada negocio tiene su ficha: datos, estado, notas, "Respondió" y "Pasar a Clientes".
+7. "CSV" descarga los negocios del filtro para abrirlos en Excel.
+Solo los administradores pueden quitar una importación.
+
+Varios negocios a la vez: marca la casilla de cada negocio (o la de arriba, para todos
+los del filtro). Abajo aparece una barra para:
+   - Enviar una campaña por WhatsApp o por correo solo a los seleccionados.
+   - Cambiar el estado de todos (por ejemplo, a "Interesado" o "No contactar").
+   - Pasarlos a Clientes (hasta 50 de una vez; pide pulsar dos veces).
+   - Descargarlos en CSV.
+
+Envíos: cada mensaje de cada campaña con su estado: pendiente, enviado, sin respuesta,
+respondió, con error o fuera. Filtra por campaña o por estado y busca por nombre.
+Si alguien respondió por fuera del panel, pulsa "Respondió" en su fila.
+
+Prospectos: los negocios que respondieron, con su mensaje, la campaña y cuándo.
+"Por atender" son los que nadie ha gestionado aún. Desde ahí les escribes por WhatsApp,
+los pasas a Clientes o los descargas en CSV. El enlace directo es tudominio.com/vitrina/#prospectos
+
+Antes de enviar campañas a España: la ley (LSSI y RGPD) suele pedir permiso previo para
+correos y WhatsApp comerciales, también a empresas. Escribe a quien lo permita, respeta
+siempre las bajas y, ante dudas, consulta a un asesor legal. Lo mismo vale para ManyChat.
+
+
+MANYCHAT (opcional)
+-------------------
+Con ManyChat, las campañas salen solas desde el servidor por WhatsApp o por correo,
+y quien responde pasa solo a Prospectos.
+
+Qué necesitas en ManyChat:
+1. El plan Pro (la API lo necesita).
+2. La clave de la API: Settings → API → Generate your API Key. Cópiala.
+3. Un flujo para WhatsApp que empiece con una plantilla aprobada por WhatsApp
+   (Message Template). Sin plantilla, WhatsApp no deja escribir a quien no te escribió antes.
+4. Si quieres campañas por correo, un flujo de correo.
+5. Opcional: campos personalizados (por ejemplo negocio, zona, tipo_negocio) para usarlos
+   en la plantilla, y una etiqueta para reconocer estos contactos.
+
+Cómo conectarlo:
+1. Un administrador abre su nombre (arriba a la derecha) → "ManyChat".
+2. Pega la clave y pulsa "Conectar". Aparecen tus flujos, campos y etiquetas.
+3. Elige el flujo de WhatsApp, el de correo (o los dos) y, si quieres, los campos y la etiqueta.
+4. Para correo: escribe la frase de consentimiento (cómo aceptó recibir tus correos).
+   ManyChat la pide para enviar correos.
+5. Pon el máximo de envíos por hora (60 si no cambias nada).
+6. Marca "Enviar campañas por ManyChat" y pulsa "Guardar".
+La clave se guarda cifrada en la base de datos y no se vuelve a mostrar.
+"Desconectar" la borra del panel.
+
+Cómo enviar:
+1. En Base de datos, filtra o selecciona negocios y pulsa "WhatsApp" o "Correo".
+2. En la ventana de la campaña elige "ManyChat" y pulsa "Crear y enviar por ManyChat".
+3. Cada negocio entra a ManyChat como contacto (o se usa el que ya existe), recibe sus datos
+   y la etiqueta, y se le envía el flujo. Salen uno por uno mientras el panel esté abierto.
+4. Si un número o un correo falla, queda con su motivo en la campaña y en Envíos.
+   Las demás siguen. Con 3 errores seguidos, el envío se detiene: revisa el motivo.
+
+Respuestas:
+- El panel pregunta a ManyChat cada 3 minutos quién respondió (mientras alguien tenga el
+  panel abierto). También puedes pulsar "Revisar respuestas" en Envíos.
+- Para que lleguen al instante: en ManyChat, en el paso que recibe la respuesta, agrega la
+  acción "External Request": método POST, la dirección que aparece en la ventana "ManyChat"
+  del panel y, en Body, "Add Full Contact Data". Esa dirección lleva una clave secreta:
+  no la compartas. "Crear otra dirección" la cambia (actualízala en ManyChat).
+- Quien responde queda en "Respondió" y aparece en Prospectos con su mensaje.
+- El equipo recibe un correo con el listado de prospectos nuevos: le llega a quien creó la
+  campaña (o a los administradores). Como mucho uno cada 3 minutos; los demás se juntan
+  en el siguiente. Necesita el "Correo del panel" activo y "Mi correo para avisos".
+- Si alguien responde "BAJA" o "STOP", queda en "No contactar" y no recibe más campañas.
+
+
 DÓNDE SE GUARDA TODO
 --------------------
-- Proyectos, notas, horas, estados, clientes, ventas, mensajes y accesos:
-  tablas vt_ de la base MySQL.
+- Proyectos, tareas, avisos, notas, horas, estados, clientes, ventas, mensajes, accesos,
+  negocios, campañas y bajas: tablas vt_ de la base MySQL.
 - Archivos de los .zip: carpeta datos/archivos. Está protegida: solo se ven entrando al panel
   o desde el portal del cliente dueño del proyecto.
-- Datos de conexión y de seguridad: archivo .env. No lo compartas.
-  El servidor no lo entrega por el navegador (lo bloquea .htaccess).
-  · APP_URL: dirección pública del panel. Los enlaces de los correos la usan siempre,
-    así nadie puede hacer que apunten a otro sitio.
-  · APP_KEY: clave para cifrar la contraseña del correo. Si la cambias, vuelve a escribir
-    la contraseña en "Correo del panel".
-- Cada archivo del .zip puede pesar hasta 50 MB. Se cambia en .env (UPLOAD_MAX_MB).
-- También en .env: cookie y días de la sesión, intentos de acceso y minutos de bloqueo.
+- Datos de conexión: config.php. No lo compartas.
+- Cada archivo del .zip puede pesar hasta 50 MB. Se cambia en config.php (max_archivo_mb).
 - Si dos versiones tienen archivos iguales, se guardan una sola vez.
 
 
@@ -166,62 +345,49 @@ COPIA DE SEGURIDAD
 ------------------
 - Base de datos: phpMyAdmin → elige la base → Exportar → Rápido → SQL.
 - Archivos: comprime la carpeta datos/ en el Administrador de archivos y descárgala.
-- Guarda también una copia del .env en un lugar seguro (no dentro de public_html).
 
 
 PROBLEMAS COMUNES
 -----------------
-- "No se pudo conectar con MySQL": el mensaje dice la causa (usuario o contraseña,
-  permisos, base inexistente o servidor). Revisa el nombre completo (con prefijo) de la base
-  y del usuario en el .env, y que el usuario tenga todos los privilegios sobre esa base.
+- "No se pudo conectar con MySQL": revisa el nombre completo (con prefijo) de la base
+  y del usuario, y que el usuario tenga todos los privilegios sobre esa base.
 - "No se pudieron crear las tablas nuevas": el usuario de MySQL necesita todos los privilegios
   (incluye CREATE y ALTER). Revísalo en cPanel → Bases de datos MySQL.
 - Error 500 al abrir el panel: borra la línea "Options -Indexes" del archivo .htaccess.
+- No salen los avisos en el escritorio: el panel tiene que abrirse con https://.
+  Revisa el permiso en el candado de la barra de direcciones (Notificaciones: Permitir)
+  y que el sistema no esté en "No molestar". El panel debe seguir abierto en alguna pestaña.
 - Error 403 al subir un .zip o al guardar una nota: es el firewall del hosting (ModSecurity).
-  Pide a soporte de mi.com.co que lo ajuste para la carpeta del panel,
+  Pide a soporte de mi.com.co que lo ajuste para la carpeta vitrina,
   o desactívalo para tu dominio en cPanel → ModSecurity.
 - "PHP no puede escribir en datos": dale permisos 755 a la carpeta datos y a sus subcarpetas.
 - El correo de prueba no llega: revisa la carpeta de spam, el usuario y la contraseña,
   y prueba el puerto 587 con STARTTLS. El error exacto aparece en "Correo del panel".
-- HTTPS: el .htaccess obliga HTTPS (menos en localhost). Activa el certificado SSL
-  gratuito en cPanel; sin certificado el panel no abrirá.
-- El instalador solo acepta una base de datos en localhost. Si tu MySQL está en otro
-  servidor, cambia VT_SOLO_BD_LOCAL a false al principio de instalar.php.
-- Olvidaste las contraseñas / reinstalar: borra solo datos/instalado.lock (deja el .env),
-  vuelve a subir instalar.php y ábrelo. Te pide la contraseña de MySQL del .env.
+- Una campaña de correo se queda "en pausa por el límite por hora": es lo esperado.
+  Sigue sola la hora siguiente si el panel está abierto, o pulsa "Seguir enviando" después.
+- Una campaña marca "error": abre la campaña, lee el motivo y pulsa "Reintentar".
+- ManyChat dice "rechazó la clave": copia otra vez la clave completa y revisa que la cuenta
+  tenga el plan Pro.
+- ManyChat dice "Permission denied to import…" al crear contactos: pide al soporte de
+  ManyChat que active la importación de contactos para tu cuenta.
+- Un WhatsApp por ManyChat marca error de plantilla o de ventana de 24 horas: el flujo debe
+  empezar con una plantilla aprobada por WhatsApp.
+- "No se pudo conectar con ManyChat": el hosting bloquea las conexiones salientes.
+  Pide a soporte de mi.com.co que permita conexiones a api.manychat.com.
+- HTTPS: activa el certificado SSL gratuito en cPanel. Después, si quieres obligar HTTPS,
+  quita los # del bloque HTTPS al final del archivo .htaccess.
+- Reinstalar: borra config.php y datos/instalado.lock, vuelve a subir instalar.php y ábrelo.
   Los proyectos se conservan; las contraseñas se reemplazan.
 
 
 ARCHIVOS
 --------
-index.php            El panel (equipo y portal del cliente). Su diseño y su código están en assets/.
-assets/css/app.css   Estilos del panel.
-assets/js/app.js     Código del panel en el navegador.
-api.php              Punto de entrada del servidor. Pasa cada acción a su controlador.
+index.html           El panel (equipo y portal del cliente).
+api.php              El servidor del panel. Habla con MySQL, entrega los archivos, envía los correos
+                     y se conecta con ManyChat.
+esquema.php          Las tablas de la base. Lo usan api.php e instalar.php.
 instalar.php         El instalador. Bórralo después de instalar.
-.env                 Contraseñas y ajustes de seguridad. Lo crea instalar.php. (protegido)
-.env.example         Ejemplo del .env para hacerlo a mano. (protegido)
-config/app.php       Lee el .env y define los valores por defecto. (protegida)
-app/                 El servidor, separado en MVC. (protegida)
-  bootstrap.php        Arranque: rutas y carga automática de clases.
-  rutas.php            Lista de acciones: api.php?accion=... -> Controlador.
-  Core/                Núcleo: .env, configuración, base de datos, petición, respuesta,
-                       rutas y actualización automática de tablas (Migracion).
-  Models/              Una clase por tabla vt_* (Proyecto, Version, Nota, Tiempo, Cliente,
-                       Interaccion, Recordatorio, Oportunidad, Plantilla, Mensaje,
-                       PortalEnlace, PortalSesion, Ajuste...).
-  Controllers/         Una clase por área: Sesion, Datos, Proyecto, Version, Archivo, Nota,
-                       Tiempo, Crm, Mensaje, PortalEquipo (enlaces e invitaciones),
-                       Portal (lado del cliente) y Correo.
-  Services/            Auth (sesión del equipo), Portal (sesión del cliente), Correo (SMTP
-                       o mail()), Avisos (correos automáticos), Cifrado y Limitador.
-  Install/             Funciones del instalador y esquema.php (las tablas).
-  Views/instalar.php   Página del instalador.
+config.ejemplo.php   Ejemplo de configuración manual (opcional).
 .htaccess            Reglas de seguridad para Apache o LiteSpeed.
 .user.ini            Ajustes de PHP para los envíos.
-datos/               Archivos de los proyectos. (protegida)
---------------------------------
-
-
-
-cambiar de sesiones de git gh auth switch
+datos/               Archivos de los proyectos (protegida).

@@ -1,12 +1,10 @@
 # Vitrina de Proyectos · reglas del servidor (Apache o LiteSpeed)
 
 Options -Indexes
-DirectoryIndex index.php
+DirectoryIndex index.html
 
-# Archivos que nunca se entregan por el navegador:
-# ocultos (.env con las contraseñas, .htaccess, .user.ini, .git...), copias, bases sueltas
-# y volcados .sql (por ejemplo vitrina-usuarios.sql si alguien lo sube por error).
-<FilesMatch "(^\.|^config\.php$|^config\.ejemplo\.php$|^esquema\.php$|^LEEME\.txt$|\.(sqlite|sqlite3|db|sql|log|bak|old|orig|swp|tmp|lock|zip|ini)$)">
+# Archivos que nunca se entregan por el navegador
+<FilesMatch "^(config\.php|config\.ejemplo\.php|esquema\.php|\.user\.ini|LEEME\.txt)$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -16,39 +14,20 @@ DirectoryIndex index.php
   </IfModule>
 </FilesMatch>
 
-# Carpetas ocultas (.git, .svn, .vscode...): FilesMatch solo mira el nombre del archivo,
-# así que /.git/config pasaría. Esto corta cualquier ruta que entre en una carpeta con punto.
-<IfModule mod_alias.c>
-  RedirectMatch 404 "/\.(?!well-known/)[^/]+/"
-</IfModule>
-
 <IfModule mod_headers.c>
-  # El sitio principal (public_html) envía una Content-Security-Policy estricta que
-  # bloquea Google Fonts y la vista previa de los proyectos. Se anula solo para la
-  # página del panel; api.php conserva la suya.
-  <FilesMatch "^index\.php$">
-    Header always unset Content-Security-Policy
-    Header unset Content-Security-Policy
-    Header always unset Content-Security-Policy-Report-Only
-    Header unset Content-Security-Policy-Report-Only
-  </FilesMatch>
-  Header always unset X-Powered-By
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "same-origin"
-  <FilesMatch "\.php$">
+  <FilesMatch "\.(html|php)$">
     Header always set X-Frame-Options "SAMEORIGIN"
   </FilesMatch>
-  <FilesMatch "\.(css|js)$">
+  <FilesMatch "\.html$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
 
-# Obliga HTTPS (las contraseñas y la cookie de sesión viajan cifradas).
-# No aplica en localhost para poder probar en XAMPP.
-<IfModule mod_rewrite.c>
-  RewriteEngine On
-  RewriteCond %{HTTPS} !=on
-  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
-  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:\d+)?$ [NC]
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
-</IfModule>
+# Para obligar HTTPS cuando el dominio ya tenga certificado SSL, quita el # de las 5 líneas siguientes:
+# <IfModule mod_rewrite.c>
+#   RewriteEngine On
+#   RewriteCond %{HTTPS} !=on
+#   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# </IfModule>

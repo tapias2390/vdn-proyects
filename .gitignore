@@ -1,37 +1,28 @@
 # Contraseñas y ajustes de cada servidor: nunca van al repositorio.
-.env
-.env.produccion
-.env.*.local
 config.php
+.env
+.env.*
 
 # Datos de cada instalación (archivos subidos, candado, límites de intentos).
 datos/archivos/
 datos/tmp/
 datos/limites/
+datos/contenido/
 datos/instalado.lock
 
-# Contenido de redes (reels, portadas, textos, PDF del diseñador): va al hosting, no a git.
-datos/contenido/
+# Carpetas de herramientas locales.
+.impeccable/
 
-# Archivos pesados que git/GitHub no maneja bien (GitHub rechaza más de 100 MB),
-# estén donde estén: video, audio, comprimidos y diseño.
+# Archivos pesados que GitHub no maneja bien.
 *.mp4
 *.mov
-*.m4v
-*.avi
-*.mkv
-*.webm
-*.mp3
-*.wav
-*.m4a
-*.aac
 *.zip
 *.rar
 *.7z
 *.psd
 *.ai
 
-# Volcados y bases sueltas.
+# Volcados y bases sueltas (el .sql de tareas se importa en phpMyAdmin, no va aquí).
 *.sql
 *.sqlite
 *.sqlite3
