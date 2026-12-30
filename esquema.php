@@ -5,7 +5,7 @@
  * "mysql" para el hosting; "sqlite" solo para pruebas locales.
  */
 
-define('VT_VERSION_ESQUEMA', 7);
+define('VT_VERSION_ESQUEMA', 8);
 
 function vt_esquema($dialecto)
 {
@@ -71,6 +71,12 @@ function vt_esquema($dialecto)
             'tarea_id VARCHAR(40) NULL', 'proyecto_id VARCHAR(40) NULL', "titulo VARCHAR(200) NOT NULL DEFAULT ''", 'n INT NOT NULL DEFAULT 1',
             'vence VARCHAR(10) NULL', 'creado BIGINT NOT NULL', 'leido BIGINT NULL',
         ], [['para, creado', false], ['tarea_id', false]]],
+        /* v8: documentos y entregables de las tareas (el archivo va en datos/, por su sha) */
+        'vt_tarea_archivos' => [[
+            'id VARCHAR(40) NOT NULL PRIMARY KEY', 'tarea_id VARCHAR(40) NOT NULL', "tipo VARCHAR(12) NOT NULL DEFAULT 'doc'",
+            'nombre VARCHAR(200) NOT NULL', 'mime VARCHAR(120) NULL', 'tamano BIGINT NOT NULL DEFAULT 0', 'sha CHAR(64) NOT NULL',
+            'por VARCHAR(40) NULL', 'fecha BIGINT NOT NULL',
+        ], [['tarea_id', false], ['sha', false]]],
         /* ---- CRM ---- */
         'vt_clientes' => [[
             'id VARCHAR(40) NOT NULL PRIMARY KEY', 'nombre VARCHAR(160) NOT NULL', 'contacto VARCHAR(120) NULL', 'cargo VARCHAR(80) NULL',
@@ -174,7 +180,8 @@ function vt_esquema($dialecto)
 function vt_columnas_nuevas()
 {
     return [
-        'vt_usuarios' => ['correo' => 'VARCHAR(160) NULL'],
+        /* v8: perfil de cada persona (apellido, cargo y área), si puede entrar y el color de su avatar */
+        'vt_usuarios' => ['correo' => 'VARCHAR(160) NULL', 'apellido' => 'VARCHAR(80) NULL', 'cargo' => 'VARCHAR(80) NULL', 'area' => 'VARCHAR(40) NULL', 'activo' => 'TINYINT NOT NULL DEFAULT 1', 'color' => 'INT NULL', 'creado' => 'BIGINT NULL'],
         'vt_proyectos' => ['cliente_id' => 'VARCHAR(40) NULL'],
         /* v4: respuestas a las campañas y ManyChat */
         'vt_bd_estados' => [
@@ -184,7 +191,10 @@ function vt_columnas_nuevas()
         'vt_campanas' => ['via' => "VARCHAR(10) NOT NULL DEFAULT 'panel'", 'flujo' => 'VARCHAR(120) NULL', 'respuestas' => 'INT NOT NULL DEFAULT 0'],
         'vt_envios' => ['mc_id' => 'VARCHAR(40) NULL', 'mc_revisado' => 'BIGINT NULL', 'respuesta' => 'BIGINT NULL'],
         /* v7: la función (módulo o parte del proyecto) de cada tarea, para agruparlas y filtrarlas */
-        'vt_tareas' => ['funcion' => 'VARCHAR(120) NULL'],
+        'vt_tareas' => ['funcion' => 'VARCHAR(120) NULL', 'area' => 'VARCHAR(40) NULL', 'apoyo' => 'VARCHAR(1000) NULL'],
+        /* v8: el tiempo y el cronómetro pueden ser de una tarea (también de una tarea diaria, sin proyecto) */
+        'vt_tiempos' => ['tarea_id' => 'VARCHAR(40) NULL'],
+        'vt_cronometros' => ['tarea_id' => 'VARCHAR(40) NULL'],
     ];
 }
 
@@ -195,6 +205,27 @@ function vt_tipos_nuevos()
         /* v6: el orden de las tarjetas del tablero admite decimales, para dejar una entre otras dos */
         'vt_tareas' => ['orden' => 'DOUBLE NOT NULL DEFAULT 0'],
     ];
+}
+
+/* v8: cargo y área de las cinco personas de siempre (solo si aún no tienen) y las áreas de la empresa. */
+function vt_datos_equipo(PDO $db)
+{
+    $base = [
+        'david' => ['CEO', 'direccion'], 'oscar' => ['Director Creativo', 'diseno'], 'nicolas' => ['Desarrollador front', 'tecnologia'],
+        'yhonatan' => ['Desarrollador back', 'tecnologia'], 'alejandro' => ['Project Manager', 'direccion'],
+    ];
+    $up = $db->prepare('UPDATE vt_usuarios SET cargo = ?, area = ? WHERE id = ? AND cargo IS NULL AND area IS NULL');
+    foreach ($base as $id => $d) {
+        $up->execute([$d[0], $d[1], $id]);
+    }
+    $st = $db->prepare('SELECT COUNT(*) FROM vt_ajustes WHERE clave = ?');
+    $st->execute(['areas']);
+    $hay = (int) $st->fetchColumn();
+    $st->closeCursor();
+    if (!$hay) {
+        $areas = [['id' => 'direccion', 'nombre' => 'Dirección'], ['id' => 'diseno', 'nombre' => 'Diseño'], ['id' => 'tecnologia', 'nombre' => 'Tecnología'], ['id' => 'comercial', 'nombre' => 'Comercial'], ['id' => 'marketing', 'nombre' => 'Marketing']];
+        $db->prepare('INSERT INTO vt_ajustes (clave, valor) VALUES (?, ?)')->execute(['areas', json_encode($areas, JSON_UNESCAPED_UNICODE)]);
+    }
 }
 
 function vt_tiene_columna(PDO $db, $tabla, $columna)
@@ -244,6 +275,7 @@ function vt_migrar(PDO $db, $dialecto)
             }
         }
     }
+    vt_datos_equipo($db);
     $hay = $db->prepare('SELECT COUNT(*) FROM vt_meta WHERE clave = ?');
     $ins = $db->prepare('INSERT INTO vt_meta (clave, valor) VALUES (?, ?)');
     foreach (['cambios' => 1, 'bd' => 1, 'esquema' => VT_VERSION_ESQUEMA] as $clave => $valor) {

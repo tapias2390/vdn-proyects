@@ -53,6 +53,7 @@ function vt_guardar_usuarios(PDO $db, array $usuarios)
             $ins->execute([$id, $u['nombre'], $hash, $u['admin'] ? 1 : 0, $sello, $t]);
         }
     }
+    vt_datos_equipo($db);
     $db->exec("UPDATE vt_meta SET valor = valor + 1 WHERE clave = 'cambios'");
 }
 

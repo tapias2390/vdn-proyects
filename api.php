@@ -128,12 +128,12 @@ try {
 } catch (Throwable $e) {
     $versionEsquema = 0;
 }
-if ($versionEsquema < 7) {
+if ($versionEsquema < 8) {
     if (!is_file(__DIR__ . '/esquema.php')) {
         fallo('Falta el archivo esquema.php. Súbelo a la carpeta del panel junto con api.php.', 503, 'sin_esquema');
     }
     require_once __DIR__ . '/esquema.php';
-    if (!defined('VT_VERSION_ESQUEMA') || VT_VERSION_ESQUEMA < 7) {
+    if (!defined('VT_VERSION_ESQUEMA') || VT_VERSION_ESQUEMA < 8) {
         fallo('El archivo esquema.php es de una versión anterior. Sube el esquema.php nuevo junto con api.php.', 503, 'esquema_viejo');
     }
     try {
@@ -184,10 +184,10 @@ function usuarioActual($db)
     if (!is_string($tok) || !preg_match('/^[a-f0-9]{64}$/', $tok)) {
         return null;
     }
-    $st = $db->prepare('SELECT s.usuario, s.sello AS sello_sesion, s.expira, u.nombre, u.es_admin, u.sello, u.correo FROM vt_sesiones s JOIN vt_usuarios u ON u.id = s.usuario WHERE s.token = ?');
+    $st = $db->prepare('SELECT s.usuario, s.sello AS sello_sesion, s.expira, u.nombre, u.es_admin, u.sello, u.correo, u.activo FROM vt_sesiones s JOIN vt_usuarios u ON u.id = s.usuario WHERE s.token = ?');
     $st->execute([hash('sha256', $tok)]);
     $r = $st->fetch();
-    if (!$r || (int) $r['expira'] < ahora() || !hash_equals((string) $r['sello'], (string) $r['sello_sesion'])) {
+    if (!$r || (int) $r['expira'] < ahora() || !hash_equals((string) $r['sello'], (string) $r['sello_sesion']) || (int) $r['activo'] === 0) {
         return null;
     }
     $cache = ['id' => $r['usuario'], 'nombre' => $r['nombre'], 'esAdmin' => (int) $r['es_admin'] === 1, 'correo' => (string) $r['correo']];
@@ -237,6 +237,120 @@ function proyecto($db, $id)
     }
     return $p;
 }
+/* ---- v8: personas, áreas, tareas diarias y documentos de las tareas ---- */
+function usuarioActivo($db, $id)
+{
+    if (!is_string($id) || $id === '') {
+        return false;
+    }
+    $st = $db->prepare('SELECT activo FROM vt_usuarios WHERE id = ?');
+    $st->execute([$id]);
+    $a = $st->fetchColumn();
+    return $a !== false && (int) $a === 1;
+}
+function mapUsuario($r, $yo)
+{
+    $ver = $yo && ($yo['esAdmin'] || $yo['id'] === $r['id']);
+    return [
+        'id' => $r['id'], 'nombre' => $r['nombre'], 'apellido' => (string) $r['apellido'], 'cargo' => (string) $r['cargo'], 'area' => (string) $r['area'],
+        'esAdmin' => (int) $r['es_admin'] === 1, 'activo' => (int) $r['activo'] === 1, 'color' => entero($r['color']), 'creado' => entero($r['creado']),
+        'actualizado' => (int) $r['actualizado'], 'correo' => $ver ? (string) $r['correo'] : '',
+    ];
+}
+function datosUsuarios($db, $yo)
+{
+    $filas = $db->query('SELECT id, nombre, apellido, cargo, area, es_admin, activo, color, creado, actualizado, correo FROM vt_usuarios ORDER BY id')->fetchAll();
+    return array_map(function ($r) use ($yo) {
+        return mapUsuario($r, $yo);
+    }, $filas);
+}
+function areasDe($db)
+{
+    $st = $db->prepare('SELECT valor FROM vt_ajustes WHERE clave = ?');
+    $st->execute(['areas']);
+    $l = json_decode((string) $st->fetchColumn(), true);
+    if (!is_array($l)) {
+        return [];
+    }
+    return array_values(array_filter($l, function ($a) {
+        return is_array($a) && isset($a['id'], $a['nombre']) && is_string($a['id']) && is_string($a['nombre']);
+    }));
+}
+function apoyoDe($t)
+{
+    $l = json_decode((string) (isset($t['apoyo']) ? $t['apoyo'] : ''), true);
+    return is_array($l) ? array_values(array_filter($l, 'is_string')) : [];
+}
+function participa($t, $uid)
+{
+    return $t['asignado'] === $uid || in_array($uid, apoyoDe($t), true);
+}
+/* Una tarea diaria (sin proyecto) la ven quienes participan, quien la creó y los administradores. */
+function puedeVerTarea($t, $u)
+{
+    return (string) $t['proyecto_id'] !== '' || $u['esAdmin'] || participa($t, $u['id']) || $t['creado_por'] === $u['id'];
+}
+function minutosTarea($db, $id)
+{
+    $st = $db->prepare('SELECT COALESCE(SUM(minutos), 0) FROM vt_tiempos WHERE tarea_id = ?');
+    $st->execute([$id]);
+    return (int) $st->fetchColumn();
+}
+function mapArchivoTarea($r)
+{
+    return ['id' => $r['id'], 'tareaId' => $r['tarea_id'], 'tipo' => $r['tipo'], 'nombre' => $r['nombre'], 'mime' => (string) $r['mime'], 'bytes' => (int) $r['tamano'], 'sha' => $r['sha'], 'por' => $r['por'], 'fecha' => (int) $r['fecha']];
+}
+function datosArchivosTarea($db, array $tareas)
+{
+    $ids = array_flip(array_column($tareas, 'id'));
+    $l = [];
+    foreach ($db->query('SELECT * FROM vt_tarea_archivos ORDER BY fecha')->fetchAll() as $r) {
+        if (isset($ids[$r['tarea_id']])) {
+            $l[] = mapArchivoTarea($r);
+        }
+    }
+    return $l;
+}
+/* Borra el archivo de datos/ si ya no lo usa ninguna versión ni ninguna tarea. */
+function borrarSiHuerfano($db, $sha)
+{
+    if (!esSha($sha)) {
+        return false;
+    }
+    $st = $db->prepare('SELECT (SELECT COUNT(*) FROM vt_version_archivos WHERE sha = ?) + (SELECT COUNT(*) FROM vt_tarea_archivos WHERE sha = ?)');
+    $st->execute([$sha, $sha]);
+    return (int) $st->fetchColumn() === 0 && @unlink(rutaArchivo($sha));
+}
+function borrarArchivosDeTareas($db, array $ids)
+{
+    if (!$ids) {
+        return;
+    }
+    $marcas = implode(',', array_fill(0, count($ids), '?'));
+    $st = $db->prepare('SELECT DISTINCT sha FROM vt_tarea_archivos WHERE tarea_id IN (' . $marcas . ')');
+    $st->execute(array_values($ids));
+    $shas = $st->fetchAll(PDO::FETCH_COLUMN);
+    $db->prepare('DELETE FROM vt_tarea_archivos WHERE tarea_id IN (' . $marcas . ')')->execute(array_values($ids));
+    foreach ($shas as $s) {
+        borrarSiHuerfano($db, $s);
+    }
+}
+function quedaOtroAdmin($db, $sin)
+{
+    $st = $db->prepare('SELECT COUNT(*) FROM vt_usuarios WHERE es_admin = 1 AND activo = 1 AND id <> ?');
+    $st->execute([$sin]);
+    return (int) $st->fetchColumn() > 0;
+}
+function colorLibre($db)
+{
+    $usados = array_map('intval', $db->query('SELECT color FROM vt_usuarios WHERE activo = 1 AND color IS NOT NULL')->fetchAll(PDO::FETCH_COLUMN));
+    for ($c = 6; $c <= 12; $c++) {
+        if (!in_array($c, $usados, true)) {
+            return $c;
+        }
+    }
+    return 6 + ((int) $db->query('SELECT COUNT(*) FROM vt_usuarios')->fetchColumn() % 7);
+}
 function registrar($db, $proyectoId, $usuario, $tipo, $extra = [])
 {
     $db->prepare('INSERT INTO vt_actividad (proyecto_id, usuario, tipo, de, a, n, detalle, fecha) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')->execute([
@@ -273,13 +387,14 @@ function mapNota($r)
 }
 function mapTiempo($r)
 {
-    return ['id' => $r['id'], 'proyectoId' => $r['proyecto_id'], 'miembro' => $r['miembro'], 'minutos' => (int) $r['minutos'], 'fecha' => $r['fecha'], 'inicio' => entero($r['inicio']), 'fin' => entero($r['fin']), 'nota' => (string) $r['nota'], 'origen' => $r['origen'], 'creado' => (int) $r['creado'], 'por' => $r['por']];
+    return ['id' => $r['id'], 'proyectoId' => (string) $r['proyecto_id'] !== '' ? $r['proyecto_id'] : null, 'tareaId' => isset($r['tarea_id']) && (string) $r['tarea_id'] !== '' ? $r['tarea_id'] : null, 'miembro' => $r['miembro'], 'minutos' => (int) $r['minutos'], 'fecha' => $r['fecha'], 'inicio' => entero($r['inicio']), 'fin' => entero($r['fin']), 'nota' => (string) $r['nota'], 'origen' => $r['origen'], 'creado' => (int) $r['creado'], 'por' => $r['por']];
 }
 function mapActividad($r)
 {
     return ['id' => (string) $r['id'], 'proyectoId' => $r['proyecto_id'], 'usuario' => $r['usuario'], 'tipo' => $r['tipo'], 'de' => $r['de'], 'a' => $r['a'], 'n' => entero($r['n']), 'detalle' => $r['detalle'], 'fecha' => (int) $r['fecha']];
 }
-function detenerCronoDe($db, $miembro, $fecha)
+/* Menos de 30 segundos es un clic por error y no se guarda; más de 12 horas se marca como cronómetro olvidado. */
+function detenerCronoDe($db, $miembro, $fecha, $minimo = 30)
 {
     $st = $db->prepare('SELECT * FROM vt_cronometros WHERE miembro = ?');
     $st->execute([$miembro]);
@@ -289,13 +404,21 @@ function detenerCronoDe($db, $miembro, $fecha)
     }
     $inicio = (int) $c['inicio'];
     $fin = ahora();
-    $min = (int) round(($fin - $inicio) / 60000);
+    $seg = (int) floor(($fin - $inicio) / 1000);
+    $min = $seg >= $minimo ? min(720, max(1, (int) round($seg / 60))) : 0;
+    $pid = (string) $c['proyecto_id'];
+    $tid = isset($c['tarea_id']) && (string) $c['tarea_id'] !== '' ? $c['tarea_id'] : null;
+    $tiempo = null;
     if ($min >= 1) {
-        $db->prepare('INSERT INTO vt_tiempos (id, proyecto_id, miembro, minutos, fecha, inicio, fin, nota, origen, creado, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([nuevoId('t'), $c['proyecto_id'], $miembro, $min, esFecha($fecha) ? $fecha : date('Y-m-d', intdiv($inicio, 1000)), $inicio, $fin, '', 'cronometro', $fin, $miembro]);
+        $id = nuevoId('t');
+        $dia = esFecha($fecha) ? $fecha : date('Y-m-d', intdiv($inicio, 1000));
+        $nota = $seg > 43200 ? 'Cronómetro olvidado: revisa estas horas' : '';
+        $db->prepare('INSERT INTO vt_tiempos (id, proyecto_id, tarea_id, miembro, minutos, fecha, inicio, fin, nota, origen, creado, por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$id, $pid, $tid, $miembro, $min, $dia, $inicio, $fin, $nota, 'cronometro', $fin, $miembro]);
+        $tiempo = ['id' => $id, 'proyectoId' => $pid !== '' ? $pid : null, 'tareaId' => $tid, 'miembro' => $miembro, 'minutos' => $min, 'fecha' => $dia, 'inicio' => $inicio, 'fin' => $fin, 'nota' => $nota, 'origen' => 'cronometro', 'creado' => $fin, 'por' => $miembro];
     }
     $db->prepare('DELETE FROM vt_cronometros WHERE miembro = ?')->execute([$miembro]);
-    return ['minutos' => $min, 'proyectoId' => $c['proyecto_id']];
+    return ['minutos' => $min, 'segundos' => $seg, 'proyectoId' => $pid !== '' ? $pid : null, 'tareaId' => $tid, 'tiempo' => $tiempo];
 }
 
 /* ================================================================== CRM, portal del cliente y correo */
@@ -1673,15 +1796,22 @@ $VT_ESTADOS_TAREA = ['pendiente', 'curso', 'revision', 'hecha'];
 function mapTarea($r)
 {
     return [
-        'id' => $r['id'], 'proyectoId' => $r['proyecto_id'], 'titulo' => $r['titulo'], 'detalle' => (string) $r['detalle'],
+        'id' => $r['id'], 'proyectoId' => (string) $r['proyecto_id'] !== '' ? $r['proyecto_id'] : null, 'titulo' => $r['titulo'], 'detalle' => (string) $r['detalle'],
         'funcion' => isset($r['funcion']) && (string) $r['funcion'] !== '' ? (string) $r['funcion'] : null, 'asignado' => $r['asignado'],
         'estado' => $r['estado'], 'prioridad' => $r['prioridad'], 'vence' => $r['vence'], 'orden' => (float) $r['orden'], 'creadoPor' => $r['creado_por'],
         'creado' => (int) $r['creado'], 'actualizado' => (int) $r['actualizado'], 'hechaEn' => entero($r['hecha_en']), 'hechaPor' => $r['hecha_por'],
+        'area' => isset($r['area']) && (string) $r['area'] !== '' ? (string) $r['area'] : null, 'apoyo' => apoyoDe($r),
     ];
 }
-function datosTareas($db)
+function datosTareas($db, $u = null)
 {
-    return array_map('mapTarea', $db->query('SELECT t.* FROM vt_tareas t JOIN vt_proyectos p ON p.id = t.proyecto_id ORDER BY t.orden, t.creado')->fetchAll());
+    $filas = $db->query("SELECT t.* FROM vt_tareas t LEFT JOIN vt_proyectos p ON p.id = t.proyecto_id WHERE t.proyecto_id = '' OR p.id IS NOT NULL ORDER BY t.orden, t.creado")->fetchAll();
+    if ($u) {
+        $filas = array_values(array_filter($filas, function ($t) use ($u) {
+            return puedeVerTarea($t, $u);
+        }));
+    }
+    return array_map('mapTarea', $filas);
 }
 function tareaFila($db, $id)
 {
@@ -1715,7 +1845,7 @@ function tareaImportada($db, $x)
     $funcion = texto(preg_replace('/\s+/u', ' ', (string) campo($x, 'funcion', '')), 80);
     return [
         'titulo' => $titulo, 'funcion' => $funcion !== '' ? $funcion : null,
-        'asignado' => is_string($asig) && existeUsuario($db, $asig) ? $asig : null,
+        'asignado' => is_string($asig) && usuarioActivo($db, $asig) ? $asig : null,
         'estado' => in_array($estado, $VT_ESTADOS_TAREA, true) ? $estado : 'pendiente',
         'prioridad' => in_array($prio, $VT_PRIORIDADES, true) ? $prio : 'media',
         'vence' => is_string($vence) && esFecha($vence) ? $vence : null,
@@ -1737,7 +1867,7 @@ function insertarTareas($db, $pid, $lista, $asigDef, $usuario)
     $t = ahora();
     $tope = max((float) $t, (float) $st->fetchColumn());
     $ins = $db->prepare('INSERT INTO vt_tareas (id, proyecto_id, titulo, detalle, funcion, asignado, estado, prioridad, vence, orden, creado_por, creado, actualizado, hecha_en, hecha_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $def = is_string($asigDef) && existeUsuario($db, $asigDef) ? $asigDef : null;
+    $def = is_string($asigDef) && usuarioActivo($db, $asigDef) ? $asigDef : null;
     $out = [];
     $vistos = [];
     foreach (array_slice(array_values($lista), 0, 600) as $x) {
@@ -1825,22 +1955,24 @@ function datosAvisos($db, $uid)
     $st->execute([(string) $uid]);
     return array_map('mapAviso', $st->fetchAll());
 }
-/* Correo a quien le asignaron la tarea (si no se la asignó a sí mismo y tiene correo para avisos). */
-function avisarTarea($db, $CFG, $t, $p, $de, $id)
+/* Correo a quien le asignaron la tarea o a quien le piden apoyo (si no es quien la creó y tiene correo para avisos). */
+function avisarTarea($db, $CFG, $t, $p, $de, $id, $para = null, $tipo = 'asignada')
 {
-    if (empty($t['asignado']) || $t['asignado'] === $de) {
+    $para = $para === null ? $t['asignado'] : $para;
+    if (empty($para) || $para === $de) {
         return null;
     }
     $st = $db->prepare('SELECT correo FROM vt_usuarios WHERE id = ?');
-    $st->execute([$t['asignado']]);
+    $st->execute([$para]);
     $c = (string) $st->fetchColumn();
     if (!correoValido($c)) {
         return null;
     }
-    $texto = 'Hola, ' . nombreMiembro($db, $t['asignado']) . ":\n\n" . nombreMiembro($db, $de) . ' te asignó una tarea en ' . $p['nombre'] . ":\n\n«" . $t['titulo'] . '»'
-        . ($t['vence'] ? "\nFecha límite: " . fechaLarga($t['vence']) : '') . ($t['prioridad'] === 'alta' ? "\nPrioridad alta" : '')
+    $que = $tipo === 'apoyo' ? ' te pidió apoyo en una tarea' . ($p ? ' de ' . $p['nombre'] : ' diaria') : ' te asignó una tarea' . ($p ? ' en ' . $p['nombre'] : ' diaria');
+    $texto = 'Hola, ' . nombreMiembro($db, $para) . ":\n\n" . nombreMiembro($db, $de) . $que . ":\n\n«" . $t['titulo'] . '»'
+        . ($t['vence'] ? "\n" . ($p ? 'Fecha límite: ' : 'Día: ') . fechaLarga($t['vence']) : '') . ($t['prioridad'] === 'alta' ? "\nPrioridad alta" : '')
         . ((string) $t['detalle'] !== '' ? "\n\n" . texto($t['detalle'], 800) : '');
-    return avisar($db, $CFG, $c, 'Nueva tarea: ' . texto($t['titulo'], 90), $texto, 'Abrir la tarea', urlPanel() . '#tarea-' . $id);
+    return avisar($db, $CFG, $c, ($tipo === 'apoyo' ? 'Te piden apoyo: ' : 'Nueva tarea: ') . texto($t['titulo'], 90), $texto, 'Abrir la tarea', urlPanel() . '#tarea-' . $id);
 }
 /* Un solo correo por persona con las tareas importadas que le tocaron (si tiene correo para avisos). */
 function correoImportadas($db, $CFG, $p, $para, $lista, $de)
@@ -1866,7 +1998,7 @@ function correoImportadas($db, $CFG, $p, $para, $lista, $de)
 /* ---------------------------------------------------------------- solicitud */
 $accion = isset($_GET['accion']) ? (string) $_GET['accion'] : '';
 $metodo = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
-$soloPost = ['entrar', 'salir', 'cambiarClave', 'restablecerClave', 'crearProyecto', 'actualizarProyecto', 'borrarProyecto', 'crearVersion', 'crearNota', 'resolverNota', 'borrarNota', 'crearTiempo', 'borrarTiempo', 'iniciarCrono', 'detenerCrono', 'archivosExistentes', 'subirParte', 'crmGuardar', 'crmBorrar', 'enviarMensaje', 'marcarLeidos', 'portalCrearEnlace', 'portalRevocar', 'portalInvitar', 'enviarCorreo', 'correoGuardar', 'correoProbar', 'miCorreo', 'portalEntrar', 'portalEnviar', 'portalLeidos', 'portalSalir', 'restaurarVersion', 'registrarDescarga', 'bdImportar', 'bdBorrarLote', 'bdGuardar', 'campanaCrear', 'campanaMarcar', 'campanaEnviar', 'campanaReintentar', 'campanaBorrar', 'bdGuardarVarios', 'bdRespuesta', 'manychatProbar', 'manychatGuardar', 'manychatRevisar', 'tareaGuardar', 'tareaBorrar', 'avisosLeer', 'tareasImportar'];
+$soloPost = ['entrar', 'salir', 'cambiarClave', 'restablecerClave', 'crearProyecto', 'actualizarProyecto', 'borrarProyecto', 'crearVersion', 'crearNota', 'resolverNota', 'borrarNota', 'crearTiempo', 'borrarTiempo', 'iniciarCrono', 'detenerCrono', 'archivosExistentes', 'subirParte', 'crmGuardar', 'crmBorrar', 'enviarMensaje', 'marcarLeidos', 'portalCrearEnlace', 'portalRevocar', 'portalInvitar', 'enviarCorreo', 'correoGuardar', 'correoProbar', 'miCorreo', 'portalEntrar', 'portalEnviar', 'portalLeidos', 'portalSalir', 'restaurarVersion', 'registrarDescarga', 'bdImportar', 'bdBorrarLote', 'bdGuardar', 'campanaCrear', 'campanaMarcar', 'campanaEnviar', 'campanaReintentar', 'campanaBorrar', 'bdGuardarVarios', 'bdRespuesta', 'manychatProbar', 'manychatGuardar', 'manychatRevisar', 'tareaGuardar', 'tareaBorrar', 'avisosLeer', 'tareasImportar', 'usuarioCrear', 'usuarioGuardar', 'areasGuardar', 'tareaArchivoGuardar', 'tareaArchivoBorrar'];
 if (in_array($accion, $soloPost, true) && $metodo !== 'POST') {
     fallo('Método no permitido.', 405);
 }
@@ -1910,6 +2042,10 @@ try {
                 }
                 usleep(250000);
                 fallo('Usuario o contraseña incorrectos.', 401);
+            }
+            if ((int) $fila['activo'] === 0) {
+                usleep(250000);
+                fallo('Ese usuario ya no tiene acceso. Pide ayuda a un administrador.', 401);
             }
             $db->prepare('UPDATE vt_usuarios SET fallos = 0, bloqueado_hasta = 0 WHERE id = ?')->execute([$id]);
             if (password_needs_rehash($fila['clave_hash'], PASSWORD_DEFAULT)) {
@@ -1977,13 +2113,12 @@ try {
             $actividad = array_map('mapActividad', $db->query('SELECT * FROM vt_actividad ORDER BY fecha DESC, id DESC LIMIT 60')->fetchAll());
             $cronos = [];
             foreach ($db->query('SELECT * FROM vt_cronometros')->fetchAll() as $c) {
-                $cronos[$c['miembro']] = ['proyectoId' => $c['proyecto_id'], 'inicio' => (int) $c['inicio']];
+                $cronos[$c['miembro']] = ['proyectoId' => (string) $c['proyecto_id'] !== '' ? $c['proyecto_id'] : null, 'tareaId' => isset($c['tarea_id']) && (string) $c['tarea_id'] !== '' ? $c['tarea_id'] : null, 'inicio' => (int) $c['inicio']];
             }
-            $usuarios = array_map(function ($r) {
-                return ['id' => $r['id'], 'nombre' => $r['nombre'], 'esAdmin' => (int) $r['es_admin'] === 1, 'actualizado' => (int) $r['actualizado']];
-            }, $db->query('SELECT id, nombre, es_admin, actualizado FROM vt_usuarios ORDER BY id')->fetchAll());
+            $usuarios = datosUsuarios($db, $u);
+            $tareasV = datosTareas($db, $u);
             $espacio = (int) $db->query('SELECT COALESCE(SUM(t), 0) FROM (SELECT MAX(tamano) AS t FROM vt_version_archivos GROUP BY sha) x')->fetchColumn();
-            responder(array_merge(['v' => $v, 'ahora' => ahora(), 'yo' => $u, 'proyectos' => $proyectos, 'notas' => $notas, 'tiempos' => $tiempos, 'actividad' => $actividad, 'cronometros' => (object) $cronos, 'usuarios' => $usuarios, 'espacio' => $espacio], datosCrm($db, $CFG), ['bdV' => versionBd($db), 'tareas' => datosTareas($db), 'avisos' => datosAvisos($db, $u['id'])]));
+            responder(array_merge(['v' => $v, 'ahora' => ahora(), 'yo' => $u, 'proyectos' => $proyectos, 'notas' => $notas, 'tiempos' => $tiempos, 'actividad' => $actividad, 'cronometros' => (object) $cronos, 'usuarios' => $usuarios, 'espacio' => $espacio], datosCrm($db, $CFG), ['bdV' => versionBd($db), 'tareas' => $tareasV, 'areas' => areasDe($db), 'archivosTarea' => datosArchivosTarea($db, $tareasV), 'avisos' => datosAvisos($db, $u['id'])]));
 
         case 'detalle':
             requerirUsuario($db);
@@ -2153,7 +2288,8 @@ try {
             responder(['listo' => true]);
 
         case 'crearProyecto':
-            $u = requerirUsuario($db);
+            /* v8: los proyectos solo los crean los administradores */
+            $u = requerirAdmin($db);
             $nombre = texto(isset($E['nombre']) ? $E['nombre'] : '', 120);
             if ($nombre === '') {
                 fallo('Escribe un nombre para el proyecto.');
@@ -2281,6 +2417,9 @@ try {
             $st = $db->prepare('SELECT DISTINCT a.sha FROM vt_version_archivos a JOIN vt_versiones v ON v.id = a.version_id WHERE v.proyecto_id = ?');
             $st->execute([$p['id']]);
             $shas = $st->fetchAll(PDO::FETCH_COLUMN);
+            $stT = $db->prepare('SELECT id FROM vt_tareas WHERE proyecto_id = ?');
+            $stT->execute([$p['id']]);
+            $idsT = $stT->fetchAll(PDO::FETCH_COLUMN);
             $db->beginTransaction();
             try {
                 $db->prepare('DELETE FROM vt_version_archivos WHERE version_id IN (SELECT id FROM vt_versiones WHERE proyecto_id = ?)')->execute([$p['id']]);
@@ -2294,11 +2433,10 @@ try {
                 $db->rollBack();
                 throw $e;
             }
-            $cuenta = $db->prepare('SELECT COUNT(*) FROM vt_version_archivos WHERE sha = ?');
+            borrarArchivosDeTareas($db, $idsT);
             $borrados = 0;
             foreach ($shas as $s) {
-                $cuenta->execute([$s]);
-                if ((int) $cuenta->fetchColumn() === 0 && esSha($s) && @unlink(rutaArchivo($s))) {
+                if (borrarSiHuerfano($db, $s)) {
                     $borrados++;
                 }
             }
@@ -2429,7 +2567,19 @@ try {
 
         case 'crearTiempo':
             $u = requerirUsuario($db);
-            $p = proyecto($db, isset($E['proyectoId']) ? $E['proyectoId'] : '');
+            /* v8: el tiempo puede ser de una tarea (si es una tarea diaria, no tiene proyecto) */
+            $tid = texto(campo($E, 'tareaId', ''), 40);
+            if ($tid !== '') {
+                $tt = tareaFila($db, $tid);
+                if (!puedeVerTarea($tt, $u)) {
+                    fallo('Esa tarea ya no existe.', 404);
+                }
+                $pid = (string) $tt['proyecto_id'];
+            } else {
+                $p = proyecto($db, isset($E['proyectoId']) ? $E['proyectoId'] : '');
+                $pid = $p['id'];
+                $tid = null;
+            }
             $miembro = normUsuario(isset($E['miembro']) ? $E['miembro'] : '');
             if (!existeUsuario($db, $miembro)) {
                 $miembro = $u['id'];
@@ -2439,8 +2589,8 @@ try {
                 fallo('Escribe las horas trabajadas, entre 0,25 y 24.');
             }
             $id = nuevoId('t');
-            $db->prepare('INSERT INTO vt_tiempos (id, proyecto_id, miembro, minutos, fecha, inicio, fin, nota, origen, creado, por) VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)')->execute([
-                $id, $p['id'], $miembro, $min, isset($E['fecha']) && esFecha($E['fecha']) ? $E['fecha'] : date('Y-m-d'),
+            $db->prepare('INSERT INTO vt_tiempos (id, proyecto_id, tarea_id, miembro, minutos, fecha, inicio, fin, nota, origen, creado, por) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)')->execute([
+                $id, $pid, $tid, $miembro, $min, isset($E['fecha']) && esFecha($E['fecha']) ? $E['fecha'] : date('Y-m-d'),
                 texto(isset($E['nota']) ? $E['nota'] : '', 140), 'manual', ahora(), $u['id'],
             ]);
             marcarCambio($db);
@@ -2464,19 +2614,31 @@ try {
 
         case 'iniciarCrono':
             $u = requerirUsuario($db);
-            $p = proyecto($db, isset($E['proyectoId']) ? $E['proyectoId'] : '');
+            $tid = texto(campo($E, 'tareaId', ''), 40);
+            if ($tid !== '') {
+                $tt = tareaFila($db, $tid);
+                if (!puedeVerTarea($tt, $u)) {
+                    fallo('Esa tarea ya no existe.', 404);
+                }
+                $pid = (string) $tt['proyecto_id'];
+            } else {
+                $p = proyecto($db, isset($E['proyectoId']) ? $E['proyectoId'] : '');
+                $pid = $p['id'];
+                $tid = null;
+            }
             $previo = detenerCronoDe($db, $u['id'], isset($E['fecha']) ? $E['fecha'] : null);
             $inicio = ahora();
             $db->prepare('DELETE FROM vt_cronometros WHERE miembro = ?')->execute([$u['id']]);
-            $db->prepare('INSERT INTO vt_cronometros (miembro, proyecto_id, inicio) VALUES (?, ?, ?)')->execute([$u['id'], $p['id'], $inicio]);
+            $db->prepare('INSERT INTO vt_cronometros (miembro, proyecto_id, tarea_id, inicio) VALUES (?, ?, ?, ?)')->execute([$u['id'], $pid, $tid, $inicio]);
             marcarCambio($db);
             responder(['inicio' => $inicio, 'previo' => $previo]);
 
         case 'detenerCrono':
             $u = requerirUsuario($db);
-            $r = detenerCronoDe($db, $u['id'], isset($E['fecha']) ? $E['fecha'] : null);
+            $minimo = isset($E['minimo']) && is_numeric($E['minimo']) ? max(0, min(30, (int) $E['minimo'])) : 30;
+            $r = detenerCronoDe($db, $u['id'], isset($E['fecha']) ? $E['fecha'] : null, $minimo);
             marcarCambio($db);
-            responder($r ? $r : ['minutos' => 0, 'proyectoId' => null]);
+            responder($r ? $r : ['minutos' => 0, 'segundos' => 0, 'proyectoId' => null, 'tareaId' => null, 'tiempo' => null]);
 
 
         /* ============================================================== CRM */
@@ -3686,8 +3848,13 @@ try {
             $u = requerirUsuario($db);
             $id = texto(campo($E, 'id'), 40);
             $t0 = $id !== '' ? tareaFila($db, $id) : null;
-            $p = proyecto($db, $t0 ? $t0['proyecto_id'] : texto(campo($E, 'proyectoId'), 40));
-            $f = $t0 ? $t0 : ['titulo' => '', 'detalle' => '', 'asignado' => null, 'estado' => 'pendiente', 'prioridad' => 'media', 'vence' => null, 'hecha_en' => null, 'hecha_por' => null];
+            if ($t0 && !puedeVerTarea($t0, $u)) {
+                fallo('Esa tarea ya no existe.', 404);
+            }
+            /* Sin proyecto es una tarea diaria: proyecto_id queda vacío y la fecha es el día en que toca. */
+            $pidPedido = $t0 ? (string) $t0['proyecto_id'] : texto((string) campo($E, 'proyectoId', ''), 40);
+            $p = $pidPedido !== '' ? proyecto($db, $pidPedido) : null;
+            $f = $t0 ? $t0 : ['titulo' => '', 'detalle' => '', 'funcion' => null, 'asignado' => null, 'apoyo' => '[]', 'area' => null, 'estado' => 'pendiente', 'prioridad' => 'media', 'vence' => null, 'hecha_en' => null, 'hecha_por' => null];
             if (!$t0 || array_key_exists('titulo', $E)) {
                 $f['titulo'] = texto(preg_replace('/\s+/u', ' ', (string) campo($E, 'titulo')), 160);
                 if ($f['titulo'] === '') {
@@ -3699,10 +3866,27 @@ try {
             }
             if (!$t0 || array_key_exists('funcion', $E)) {
                 $fn = texto(preg_replace('/\s+/u', ' ', (string) campo($E, 'funcion', '')), 80);
-                $f['funcion'] = $fn !== '' ? $fn : null;
+                $f['funcion'] = $fn !== '' && $p ? $fn : null;
             }
             if (array_key_exists('asignado', $E)) {
-                $f['asignado'] = is_string($E['asignado']) && existeUsuario($db, $E['asignado']) ? $E['asignado'] : null;
+                $f['asignado'] = is_string($E['asignado']) && (usuarioActivo($db, $E['asignado']) || ($t0 && $E['asignado'] === $t0['asignado'])) ? $E['asignado'] : null;
+            }
+            if (array_key_exists('apoyo', $E)) {
+                $antes = $t0 ? apoyoDe($t0) : [];
+                $ap = [];
+                foreach (is_array($E['apoyo']) ? array_slice($E['apoyo'], 0, 30) : [] as $x) {
+                    if (is_string($x) && !in_array($x, $ap, true) && (usuarioActivo($db, $x) || in_array($x, $antes, true))) {
+                        $ap[] = $x;
+                    }
+                }
+                $f['apoyo'] = json_encode($ap);
+            }
+            $f['apoyo'] = json_encode(array_values(array_filter(apoyoDe($f), function ($x) use ($f) {
+                return $x !== $f['asignado'];
+            })));
+            if (array_key_exists('area', $E)) {
+                $ar = texto((string) campo($E, 'area', ''), 40);
+                $f['area'] = $ar !== '' ? $ar : null;
             }
             if (array_key_exists('estado', $E)) {
                 if (!in_array($E['estado'], $VT_ESTADOS_TAREA, true)) {
@@ -3719,9 +3903,28 @@ try {
             if (array_key_exists('vence', $E)) {
                 $f['vence'] = esFecha($E['vence']) ? $E['vence'] : null;
             }
+            if (!$p && !esFecha((string) $f['vence'])) {
+                $f['vence'] = date('Y-m-d');
+            }
             /* Orden de la tarjeta en el tablero del proyecto (puede quedar entre otras dos, con decimales). */
             if (array_key_exists('orden', $E) && is_numeric($E['orden']) && is_finite((float) $E['orden'])) {
                 $f['orden'] = (float) $E['orden'];
+            }
+            /* Para entregarla (En revisión) o terminarla (Hecha) hace falta tiempo registrado. Un administrador puede
+               cerrar sin tiempo la tarea de otra persona (no una en la que él participa). */
+            if (in_array($f['estado'], ['revision', 'hecha'], true) && (!$t0 || $t0['estado'] !== $f['estado'])) {
+                if (participa($f, $u['id']) || !$u['esAdmin']) {
+                    if ($t0) {
+                        $cr = $db->prepare('SELECT tarea_id FROM vt_cronometros WHERE miembro = ?');
+                        $cr->execute([$u['id']]);
+                        if ((string) $cr->fetchColumn() === $id) {
+                            detenerCronoDe($db, $u['id'], null, 0);
+                        }
+                    }
+                    if (!$t0 || minutosTarea($db, $id) < 1) {
+                        fallo('Registra el tiempo que le dedicaste antes de entregar o terminar esta tarea.', 409, 'falta_tiempo');
+                    }
+                }
             }
             $t = ahora();
             if ($f['estado'] === 'hecha' && (!$t0 || $t0['estado'] !== 'hecha')) {
@@ -3732,37 +3935,213 @@ try {
                 $f['hecha_por'] = null;
             }
             $aviso = null;
+            $pid = $p ? $p['id'] : '';
             if (!$t0) {
                 $id = nuevoId('k');
-                $db->prepare('INSERT INTO vt_tareas (id, proyecto_id, titulo, detalle, funcion, asignado, estado, prioridad, vence, orden, creado_por, creado, actualizado, hecha_en, hecha_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute([$id, $p['id'], $f['titulo'], $f['detalle'], $f['funcion'], $f['asignado'], $f['estado'], $f['prioridad'], $f['vence'], isset($f['orden']) ? $f['orden'] : $t, $u['id'], $t, $t, $f['hecha_en'], $f['hecha_por']]);
-                registrar($db, $p['id'], $u['id'], 'tarea', ['de' => 'creada', 'a' => (string) $f['asignado'], 'detalle' => $f['titulo']]);
-                crearAviso($db, $f['asignado'], $u['id'], 'asignada', $id, $p['id'], $f['titulo'], 1, $f['vence']);
+                $db->prepare('INSERT INTO vt_tareas (id, proyecto_id, titulo, detalle, funcion, asignado, apoyo, area, estado, prioridad, vence, orden, creado_por, creado, actualizado, hecha_en, hecha_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$id, $pid, $f['titulo'], $f['detalle'], $f['funcion'], $f['asignado'], $f['apoyo'], $f['area'], $f['estado'], $f['prioridad'], $f['vence'], isset($f['orden']) ? $f['orden'] : $t, $u['id'], $t, $t, $f['hecha_en'], $f['hecha_por']]);
+                if ($p) {
+                    registrar($db, $p['id'], $u['id'], 'tarea', ['de' => 'creada', 'a' => (string) $f['asignado'], 'detalle' => $f['titulo']]);
+                }
+                crearAviso($db, $f['asignado'], $u['id'], 'asignada', $id, $p ? $p['id'] : null, $f['titulo'], 1, $f['vence']);
                 $aviso = avisarTarea($db, $CFG, $f, $p, $u['id'], $id);
+                $nuevosApoyo = apoyoDe($f);
             } else {
-                $db->prepare('UPDATE vt_tareas SET titulo = ?, detalle = ?, funcion = ?, asignado = ?, estado = ?, prioridad = ?, vence = ?, orden = ?, actualizado = ?, hecha_en = ?, hecha_por = ? WHERE id = ?')
-                    ->execute([$f['titulo'], $f['detalle'], $f['funcion'], $f['asignado'], $f['estado'], $f['prioridad'], $f['vence'], (float) $f['orden'], $t, $f['hecha_en'], $f['hecha_por'], $id]);
+                $db->prepare('UPDATE vt_tareas SET titulo = ?, detalle = ?, funcion = ?, asignado = ?, apoyo = ?, area = ?, estado = ?, prioridad = ?, vence = ?, orden = ?, actualizado = ?, hecha_en = ?, hecha_por = ? WHERE id = ?')
+                    ->execute([$f['titulo'], $f['detalle'], $f['funcion'], $f['asignado'], $f['apoyo'], $f['area'], $f['estado'], $f['prioridad'], $f['vence'], (float) $f['orden'], $t, $f['hecha_en'], $f['hecha_por'], $id]);
                 if ($f['asignado'] !== $t0['asignado']) {
-                    registrar($db, $p['id'], $u['id'], 'tarea', ['de' => 'asignada', 'a' => (string) $f['asignado'], 'detalle' => $f['titulo']]);
-                    crearAviso($db, $f['asignado'], $u['id'], 'asignada', $id, $p['id'], $f['titulo'], 1, $f['vence']);
+                    if ($p) {
+                        registrar($db, $p['id'], $u['id'], 'tarea', ['de' => 'asignada', 'a' => (string) $f['asignado'], 'detalle' => $f['titulo']]);
+                    }
+                    crearAviso($db, $f['asignado'], $u['id'], 'asignada', $id, $p ? $p['id'] : null, $f['titulo'], 1, $f['vence']);
                     $aviso = avisarTarea($db, $CFG, $f, $p, $u['id'], $id);
                 }
-                if ($f['estado'] !== $t0['estado']) {
+                if ($f['estado'] !== $t0['estado'] && $p) {
                     registrar($db, $p['id'], $u['id'], 'tarea', $f['estado'] === 'hecha' ? ['de' => 'hecha', 'detalle' => $f['titulo']] : ['de' => 'estado', 'a' => $f['estado'], 'detalle' => $f['titulo']]);
                 }
+                $nuevosApoyo = array_values(array_diff(apoyoDe($f), apoyoDe($t0)));
+            }
+            /* A quien le piden apoyo le llega un aviso (y un correo, si tiene). */
+            foreach ($nuevosApoyo as $x) {
+                crearAviso($db, $x, $u['id'], 'apoyo', $id, $p ? $p['id'] : null, $f['titulo'], 1, $f['vence']);
+                avisarTarea($db, $CFG, $f, $p, $u['id'], $id, $x, 'apoyo');
             }
             marcarCambio($db);
             responder(['ok' => true, 'id' => $id, 'tarea' => mapTarea(tareaFila($db, $id)), 'correo' => $aviso]);
 
+        /* ---- v8: personas y áreas ---- */
+        case 'usuarioCrear':
+            $adm = requerirAdmin($db);
+            $id = normUsuario(campo($E, 'id', ''));
+            if (!preg_match('/^[a-z0-9][a-z0-9._-]{1,29}$/', $id)) {
+                fallo('El usuario va en minúsculas, sin espacios ni tildes: de 2 a 30 letras, números, punto o guion.');
+            }
+            $st = $db->prepare('SELECT COUNT(*) FROM vt_usuarios WHERE id = ?');
+            $st->execute([$id]);
+            if ((int) $st->fetchColumn()) {
+                fallo('Ese usuario ya existe. Elige otro.', 409);
+            }
+            $nombre = texto(preg_replace('/\s+/u', ' ', (string) campo($E, 'nombre', '')), 80);
+            if ($nombre === '') {
+                fallo('Escribe el nombre.');
+            }
+            $correo = texto(campo($E, 'correo', ''), 160);
+            if ($correo !== '' && !correoValido($correo)) {
+                fallo('Ese correo no es válido.');
+            }
+            $area = texto((string) campo($E, 'area', ''), 40);
+            $clave = claveAleatoria();
+            $t = ahora();
+            $db->prepare('INSERT INTO vt_usuarios (id, nombre, apellido, cargo, area, clave_hash, es_admin, activo, color, sello, fallos, bloqueado_hasta, actualizado, creado, correo) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, 0, ?, ?, ?)')
+                ->execute([$id, $nombre, texto(preg_replace('/\s+/u', ' ', (string) campo($E, 'apellido', '')), 80), texto(preg_replace('/\s+/u', ' ', (string) campo($E, 'cargo', '')), 80), $area !== '' ? $area : null,
+                    password_hash($clave, PASSWORD_DEFAULT), campo($E, 'rol', '') === 'admin' ? 1 : 0, colorLibre($db), bin2hex(random_bytes(8)), $t, $t, $correo !== '' ? $correo : null]);
+            marcarCambio($db);
+            responder(['ok' => true, 'clave' => $clave, 'usuarios' => datosUsuarios($db, $adm)]);
+
+        case 'usuarioGuardar':
+            $u = requerirUsuario($db);
+            $id = normUsuario(campo($E, 'id', ''));
+            $st = $db->prepare('SELECT * FROM vt_usuarios WHERE id = ?');
+            $st->execute([$id]);
+            $fila = $st->fetch();
+            if (!$fila) {
+                fallo('Esa persona no existe.', 404);
+            }
+            if ($id !== $u['id'] && !$u['esAdmin']) {
+                fallo('Solo un administrador puede cambiar los datos de otra persona.', 403, 'admin');
+            }
+            $c = [];
+            foreach (['nombre' => 80, 'apellido' => 80, 'cargo' => 80] as $k => $max) {
+                if (array_key_exists($k, $E)) {
+                    $c[$k] = texto(preg_replace('/\s+/u', ' ', (string) $E[$k]), $max);
+                }
+            }
+            if (isset($c['nombre']) && $c['nombre'] === '') {
+                fallo('Escribe el nombre.');
+            }
+            /* El área, el tipo de usuario, el acceso y el correo los cambia un administrador. */
+            if ($u['esAdmin']) {
+                if (array_key_exists('area', $E)) {
+                    $ar = texto((string) $E['area'], 40);
+                    $c['area'] = $ar !== '' ? $ar : null;
+                }
+                if (array_key_exists('rol', $E)) {
+                    $c['es_admin'] = $E['rol'] === 'admin' ? 1 : 0;
+                }
+                if (array_key_exists('activo', $E)) {
+                    $c['activo'] = $E['activo'] ? 1 : 0;
+                }
+                if (array_key_exists('correo', $E)) {
+                    $co = texto($E['correo'], 160);
+                    if ($co !== '' && !correoValido($co)) {
+                        fallo('Ese correo no es válido.');
+                    }
+                    $c['correo'] = $co !== '' ? $co : null;
+                }
+            }
+            if (isset($c['activo']) && !$c['activo'] && $id === $u['id']) {
+                fallo('No puedes quitarte el acceso a ti mismo.');
+            }
+            $dejaAdmin = (int) $fila['es_admin'] === 1 && ((isset($c['es_admin']) && !$c['es_admin']) || (isset($c['activo']) && !$c['activo']));
+            if ($dejaAdmin && !quedaOtroAdmin($db, $id)) {
+                fallo('Debe quedar al menos un administrador con acceso.');
+            }
+            if ($c) {
+                $c['actualizado'] = ahora();
+                $sets = implode(', ', array_map(function ($k) {
+                    return $k . ' = ?';
+                }, array_keys($c)));
+                $db->prepare('UPDATE vt_usuarios SET ' . $sets . ' WHERE id = ?')->execute(array_merge(array_values($c), [$id]));
+                if (isset($c['activo']) && !$c['activo']) {
+                    $db->prepare('DELETE FROM vt_sesiones WHERE usuario = ?')->execute([$id]);
+                }
+                marcarCambio($db);
+            }
+            responder(['ok' => true, 'usuarios' => datosUsuarios($db, $u)]);
+
+        case 'areasGuardar':
+            requerirAdmin($db);
+            $lista = campo($E, 'areas', []);
+            if (!is_array($lista) || count($lista) > 40) {
+                fallo('Las áreas no son válidas.');
+            }
+            $areas = [];
+            $vistos = [];
+            foreach ($lista as $a) {
+                $aid = is_array($a) ? texto(campo($a, 'id', ''), 40) : '';
+                $anom = is_array($a) ? texto(preg_replace('/\s+/u', ' ', (string) campo($a, 'nombre', '')), 60) : '';
+                if (!preg_match('/^[a-z0-9][a-z0-9-]{0,39}$/', $aid) || $anom === '' || isset($vistos[$aid])) {
+                    fallo('Cada área necesita un nombre.');
+                }
+                $vistos[$aid] = true;
+                $areas[] = ['id' => $aid, 'nombre' => $anom];
+            }
+            $v = json_encode($areas, JSON_UNESCAPED_UNICODE);
+            $st = $db->prepare('SELECT COUNT(*) FROM vt_ajustes WHERE clave = ?');
+            $st->execute(['areas']);
+            $hay = (int) $st->fetchColumn();
+            $st->closeCursor();
+            if ($hay) {
+                $db->prepare('UPDATE vt_ajustes SET valor = ? WHERE clave = ?')->execute([$v, 'areas']);
+            } else {
+                $db->prepare('INSERT INTO vt_ajustes (clave, valor) VALUES (?, ?)')->execute(['areas', $v]);
+            }
+            marcarCambio($db);
+            responder(['ok' => true, 'areas' => $areas]);
+
+        /* ---- v8: documentos (los adjunta quien crea o edita la tarea) y entregables (los sube quien la hace) ---- */
+        case 'tareaArchivoGuardar':
+            $u = requerirUsuario($db);
+            $t0 = tareaFila($db, texto(campo($E, 'tareaId'), 40));
+            if (!puedeVerTarea($t0, $u)) {
+                fallo('Esa tarea ya no existe.', 404);
+            }
+            $tipo = campo($E, 'tipo', 'doc') === 'entregable' ? 'entregable' : 'doc';
+            if ($tipo === 'entregable' && !participa($t0, $u['id']) && !$u['esAdmin'] && !empty($t0['asignado'])) {
+                fallo('Los entregables los sube quien hace la tarea o quien la apoya.', 403);
+            }
+            $sha = (string) campo($E, 'sha', '');
+            if (!esSha($sha) || !is_file(rutaArchivo($sha))) {
+                fallo('El archivo no llegó completo. Vuelve a subirlo.', 422);
+            }
+            $nombreA = texto(str_replace(['/', '\\', "\0"], '-', (string) campo($E, 'nombre', 'archivo')), 200);
+            $aid = nuevoId('f');
+            $fila = ['id' => $aid, 'tarea_id' => $t0['id'], 'tipo' => $tipo, 'nombre' => $nombreA !== '' ? $nombreA : 'archivo', 'mime' => texto(campo($E, 'mime', ''), 120), 'tamano' => (int) filesize(rutaArchivo($sha)), 'sha' => $sha, 'por' => $u['id'], 'fecha' => ahora()];
+            $db->prepare('INSERT INTO vt_tarea_archivos (id, tarea_id, tipo, nombre, mime, tamano, sha, por, fecha) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute(array_values($fila));
+            marcarCambio($db);
+            responder(['ok' => true, 'archivo' => mapArchivoTarea($fila)]);
+
+        case 'tareaArchivoBorrar':
+            $u = requerirUsuario($db);
+            $st = $db->prepare('SELECT * FROM vt_tarea_archivos WHERE id = ?');
+            $st->execute([texto(campo($E, 'id'), 40)]);
+            $a = $st->fetch();
+            if (!$a) {
+                responder(['ok' => true]);
+            }
+            if ($a['por'] !== $u['id'] && !$u['esAdmin']) {
+                fallo('Solo quien subió el archivo o un administrador puede quitarlo.', 403);
+            }
+            $db->prepare('DELETE FROM vt_tarea_archivos WHERE id = ?')->execute([$a['id']]);
+            borrarSiHuerfano($db, $a['sha']);
+            marcarCambio($db);
+            responder(['ok' => true]);
+
         case 'tareaBorrar':
             $u = requerirUsuario($db);
             $t0 = tareaFila($db, texto(campo($E, 'id'), 40));
+            if (!puedeVerTarea($t0, $u)) {
+                fallo('Esa tarea ya no existe.', 404);
+            }
             if ($t0['creado_por'] !== $u['id'] && !$u['esAdmin']) {
                 fallo('Solo quien creó la tarea o un administrador puede eliminarla.', 403);
             }
             $db->prepare('DELETE FROM vt_tareas WHERE id = ?')->execute([$t0['id']]);
             $db->prepare('DELETE FROM vt_avisos WHERE tarea_id = ?')->execute([$t0['id']]);
-            registrar($db, $t0['proyecto_id'], $u['id'], 'tarea', ['de' => 'borrada', 'detalle' => $t0['titulo']]);
+            borrarArchivosDeTareas($db, [$t0['id']]);
+            if ((string) $t0['proyecto_id'] !== '') {
+                registrar($db, $t0['proyecto_id'], $u['id'], 'tarea', ['de' => 'borrada', 'detalle' => $t0['titulo']]);
+            }
             marcarCambio($db);
             responder(['ok' => true]);
 
@@ -3781,6 +4160,9 @@ try {
             $nombreP = '';
             $enc = null;
             if (is_array($nuevo)) {
+                if (!$u['esAdmin']) {
+                    fallo('Solo un administrador puede crear proyectos.', 403, 'admin');
+                }
                 $nombreP = texto(preg_replace('/\s+/u', ' ', (string) campo($nuevo, 'nombre', '')), 120);
                 if ($nombreP === '') {
                     fallo('Escribe el nombre del proyecto nuevo.');

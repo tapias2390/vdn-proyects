@@ -59,16 +59,24 @@ en el Administrador de archivos. Para verlos: Configuración → Mostrar archivo
 
 ACTUALIZAR (si ya tenías el panel instalado)
 --------------------------------------------
-Esta versión trae "Importar tareas": pegas o subes el listado de funciones y tareas
-de un proyecto y se crean todas de una vez, cada una con su función.
-Antes: avisos al asignar tareas, Mis tareas, tablero de tarjetas, ManyChat y Envíos.
+Esta versión trae lo mismo que el Portal cliente B2B:
+- Personas con nombre, apellido, cargo y área. Equipo muestra una tarjeta por área.
+- Tipo de usuario: administrador o trabajador. Solo los administradores crean proyectos,
+  personas y áreas, y ven las tareas, los entregables y la productividad de todos.
+- Tareas con área, "Asignar a" y "Apoyo" en desplegables con buscador (sirven con 20 o más
+  personas), documentos adjuntos y entregables.
+- Tiempo obligatorio: para pasar una tarea a "En revisión" o "Hecha" hay que registrar el
+  tiempo (con el cronómetro de la tarea o a mano).
+- Tareas diarias (sin proyecto) y Productividad por persona, con el detalle de cada una.
+Antes: importar tareas, avisos al asignar tareas, Mis tareas, tablero de tarjetas, ManyChat y Envíos.
 1. En el Administrador de archivos, entra a public_html/vitrina.
 2. Sube estos 3 archivos y reemplaza los anteriores:
    index.html, api.php y esquema.php (los tres cambiaron).
    Si quieres, sube también .htaccess y LEEME.txt.
 3. No borres config.php ni la carpeta datos/. Ahí están la conexión y los archivos.
 4. Abre el panel en el navegador. La primera vez crea solo las tablas y columnas nuevas.
-Proyectos, notas, horas y contraseñas se conservan.
+Proyectos, tareas, notas, horas y contraseñas se conservan. Las cinco personas de siempre
+quedan con su cargo y su área; cada una completa su apellido en "Mi perfil".
 Si ves "Falta el archivo esquema.php" o "esquema.php es de una versión anterior",
 sube el esquema.php nuevo y recarga.
 
@@ -76,7 +84,17 @@ sube el esquema.php nuevo y recarga.
 USUARIOS
 --------
 david, oscar, nicolas, yhonatan, alejandro.
-David y Nicolas quedan como administradores (se puede cambiar al instalar).
+David y Nicolas quedan como administradores (se puede cambiar al instalar o en Equipo).
+Equipo (arriba): una tarjeta por área con sus personas. Un administrador:
+- "Nueva persona": nombre, apellido, cargo, área, tipo de usuario, usuario y correo.
+  La contraseña se muestra una sola vez. También se crea desde el desplegable de una tarea.
+- "Áreas": crea, renombra o quita áreas.
+- Pulsa una persona para ver sus tareas pendientes, sus entregables y las terminadas,
+  editar sus datos, darle una contraseña nueva o quitarle el acceso (sus tareas y horas quedan).
+Cada persona edita su nombre, apellido y cargo en su nombre → "Mi perfil".
+Productividad (en Equipo): tareas asignadas, terminadas, cumplidas a tiempo y sin cumplir,
+y horas de cada persona por periodo. Pulsa una persona para ver el detalle. Un trabajador
+ve solo la suya ("Mi productividad").
 Los administradores restablecen contraseñas, eliminan proyectos y clientes,
 y configuran el correo del panel.
 Cada persona cambia su contraseña desde su nombre, arriba a la derecha.
@@ -92,6 +110,12 @@ Crear un proyecto: "Nuevo proyecto" (arriba, en Proyectos).
 
 Pestaña Tareas (la primera de cada proyecto):
 - Escribe la tarea y pulsa Enter. Elige a quién se asigna y la fecha límite.
+- Al abrir una tarea: área, "Asignar a" y "Apoyo" (desplegables con buscador por nombre,
+  cargo o área), documentos para quien la hace y sus entregables.
+- Debajo del título está el medidor de tiempo: Iniciar/Detener o "A mano". Para pasarla a
+  "En revisión" o "Hecha" hace falta tiempo registrado; si no hay, el panel lo pide.
+  Un administrador puede cerrar sin tiempo la tarea de otra persona. Menos de 30 segundos de
+  cronómetro no se guardan; más de 12 horas quedan marcadas como cronómetro olvidado.
 - La casilla la marca como hecha. El menú de cada tarea cambia su estado:
   Por hacer, En curso, En revisión o Hecha.
 - Pulsa una tarea para editarla: título, responsable, estado, prioridad, fecha y detalle.
@@ -113,6 +137,11 @@ Control en todo el panel:
 - "Mis tareas" (arriba) muestra un aviso rojo con tus tareas de hoy o vencidas,
   y el saludo las resume.
 - El historial del proyecto anota quién crea, asigna, cambia y termina cada tarea.
+
+Tareas diarias (arriba, "Diarias"):
+- Las tareas del día que no van en ningún proyecto. Escribe y pulsa Enter.
+- La semana arriba: elige el día. Lo que quedó sin hacer de días anteriores aparece hoy.
+- Cada fila tiene su cronómetro. Un administrador ve las de cualquier persona.
 
 Tablero del proyecto (como Trello):
 - Arriba de la vista previa está "Vista previa | Tablero". Un proyecto sin .zip abre en el tablero.
