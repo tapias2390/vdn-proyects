@@ -1,0 +1,46 @@
+# Despliegue continuo: cada push a vitrina-vdnvalue sube el panel a vdnvalue.com/proyectos por FTP.
+# Solo sube lo que cambió. No toca config.php, .env ni datos/archivos (no están en git).
+# Necesita 3 secretos en GitHub (Settings → Secrets and variables → Actions):
+#   FTP_SERVIDOR, FTP_USUARIO, FTP_CLAVE  (cuenta FTP con directorio vdnvalue.com/proyectos)
+# Mientras no existan, el flujo termina sin hacer nada.
+name: Desplegar a vdnvalue.com/proyectos
+
+on:
+  push:
+    branches: [vitrina-vdnvalue]
+  workflow_dispatch:
+
+concurrency:
+  group: desplegar-hosting
+  cancel-in-progress: false
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    env:
+      FTP_SERVIDOR: ${{ secrets.FTP_SERVIDOR }}
+    steps:
+      - name: Faltan los secretos de FTP
+        if: env.FTP_SERVIDOR == ''
+        run: echo "::warning::Crea FTP_SERVIDOR, FTP_USUARIO y FTP_CLAVE en Settings → Secrets and variables → Actions para desplegar."
+
+      - uses: actions/checkout@v4
+        if: env.FTP_SERVIDOR != ''
+
+      - name: Subir por FTP
+        if: env.FTP_SERVIDOR != ''
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVIDOR }}
+          username: ${{ secrets.FTP_USUARIO }}
+          password: ${{ secrets.FTP_CLAVE }}
+          protocol: ftps
+          server-dir: ./
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            .impeccable/**
+            instalar.php
+            LEEME.txt
+            config.ejemplo.php
