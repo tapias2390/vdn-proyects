@@ -102,11 +102,14 @@ Cada persona cambia su contraseña desde su nombre, arriba a la derecha.
 
 PROYECTOS Y TAREAS
 ------------------
-Crear un proyecto: "Nuevo proyecto" (arriba, en Proyectos).
+Crear un proyecto (solo administradores): "Nuevo proyecto" (arriba, en Proyectos).
 - Nombre, encargado, cliente, estado, prioridad, entrega, horas y descripción.
 - Tareas: escribe una por línea, o pega un listado con funciones (ver "Importar tareas").
   Las que no dicen quién quedan para el encargado.
 - El .zip es opcional: súbelo ahora o después con "Nueva versión".
+Eliminar un proyecto (solo administradores, como crearlo): la papelera de su tarjeta o de su
+fila en la lista, o "Eliminar" arriba en el proyecto. Una ventana dice qué se borra: vista
+previa, versiones, tareas, documentos, notas y horas. No se puede deshacer.
 
 Pestaña Tareas (la primera de cada proyecto):
 - Escribe la tarea y pulsa Enter. Elige a quién se asigna y la fecha límite.

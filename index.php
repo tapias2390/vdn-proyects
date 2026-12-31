@@ -1749,6 +1749,27 @@ button.pr-fila:focus-visible { outline: 2px solid var(--focus); outline-offset: 
   .eq-tool .search { max-width: none; }
   .pe-cab .av-lg { width: 40px; height: 40px; font-size: 15px; }
 }
+/* Eliminar proyectos: papelera en la tarjeta y en la fila, botón en el proyecto y ventana de confirmación */
+.proy-del { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -4px -5px -4px 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; transition: color .15s, background-color .15s, opacity .2s, transform .12s var(--ease-out); }
+.proy-del .ic { width: 15px; height: 15px; }
+.proy-del:hover, .proy-del:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); opacity: 1; }
+.proy-del:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.proy-del:active { transform: scale(.88); }
+@media (hover: hover) { .card .proy-del, tbody tr .proy-del { opacity: .5; } .card:hover .proy-del, .card:focus-within .proy-del, tbody tr:hover .proy-del, tbody tr:focus-within .proy-del { opacity: 1; } }
+.card:has(.proy-del:active) { transform: none; }
+.th-del, .td-del { width: 1%; padding-left: 2px !important; padding-right: 8px !important; text-align: right; }
+.td-del .proy-del { margin: 0; }
+.d-borrar { color: var(--muted); }
+.d-borrar:hover, .d-borrar:focus-visible { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.bp-sheet .sheet-h { gap: 10px; }
+.bp-ic { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 13%, var(--surface)); color: var(--danger); }
+.bp-ic .ic { width: 17px; height: 17px; }
+.bp-tx { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.bp-lista { list-style: none; margin: 0; padding: 4px 0; display: grid; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.bp-lista li { display: flex; align-items: center; gap: 10px; padding: 7px 12px; font-size: 13px; line-height: 1.35; color: var(--fg-2); }
+.bp-li-ic { display: inline-flex; flex: none; color: var(--muted); }
+.bp-nota { margin: 0; font-size: 12.5px; color: var(--muted); }
+.bp-aviso { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--danger); }
 </style>
 <!-- Contenido: módulo aparte (carpeta contenido/) -->
 <link rel="stylesheet" href="contenido/contenido.css">
@@ -2112,6 +2133,7 @@ button.pr-fila:focus-visible { outline: 2px solid var(--focus); outline-offset: 
       <span class="d-due" id="dEntrega"></span>
       <span class="live" id="dLive" hidden></span>
       <button type="button" class="btn btn-sm" id="dNuevaVersion" data-accion="subir-version" title="Subir otra versión del proyecto (.zip)" hidden><span data-ic="upload"></span>Nueva versión</button>
+      <button type="button" class="btn btn-sm btn-ghost d-borrar" id="dBorrar" data-accion="proy-borrar" title="Eliminar este proyecto" hidden><span data-ic="trash"></span><span class="btn-label">Eliminar</span></button>
     </div>
   </header>
   <div class="d-body">
@@ -2355,6 +2377,20 @@ button.pr-fila:focus-visible { outline: 2px solid var(--focus); outline-offset: 
       <div class="login-err" id="ttError" role="alert"></div>
     </div>
     <div class="sheet-f"><button type="button" class="btn" data-cerrar>Cancelar</button><button type="submit" class="btn btn-ink" id="ttOk">Guardar y terminar</button></div>
+  </form>
+</div>
+
+<div class="modal" id="mBorrarProy" hidden role="dialog" aria-modal="true" aria-labelledby="mBorrarProyT" aria-describedby="bpTexto">
+  <form class="sheet sheet-xs bp-sheet" id="fBorrarProy" novalidate autocomplete="off">
+    <div class="sheet-h"><span class="bp-ic" aria-hidden="true"><span data-ic="trash"></span></span><h2 id="mBorrarProyT">Eliminar proyecto</h2><button type="button" class="btn btn-ghost btn-icon btn-sm" data-cerrar aria-label="Cerrar" style="margin-left:auto"><span data-ic="x"></span></button></div>
+    <div class="sheet-b">
+      <p class="bp-tx" id="bpTexto">Vas a eliminar <b id="bpNombre"></b> con todo lo que tiene:</p>
+      <ul class="bp-lista" id="bpLista"></ul>
+      <p class="bp-nota" id="bpCliente" hidden></p>
+      <p class="bp-aviso">Esto no se puede deshacer.</p>
+      <div class="login-err" id="bpError" role="alert"></div>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn" data-cerrar id="bpCancelar">Cancelar</button><button type="submit" class="btn btn-danger btn-ink" id="bpOk">Eliminar proyecto</button></div>
   </form>
 </div>
 
@@ -4491,7 +4527,8 @@ function cambiarEncargado(pid, quien) {
 async function borrarProyecto(pid) {
   const p = S.proyectos.get(pid); if (!p) return;
   const ok = await guardar(() => api('borrarProyecto', { datos: { id: pid } }));
-  if (ok) { cerrarDetalle(); toast(`Se eliminó «${p.nombre}».`); }
+  if (ok) { if (S.detalle === pid) cerrarDetalle(); S.proyectos.delete(pid); toast(`Se eliminó «${p.nombre}».`); pintar(); }
+  return ok;
 }
 
 /* =====================================================================
@@ -4823,7 +4860,7 @@ function tarjeta(p, ag) {
   const pct = est ? Math.min(100, (min / 60) / est * 100) : 0;
   const prio = p.prioridad && p.prioridad !== 'media' ? `<span class="tag prio-${esc(p.prioridad)}">Prioridad ${esc((PR[p.prioridad] || PR.media).nombre.toLowerCase())}</span>` : '';
   return `<article class="card st-${esc(p.estado || 'pendiente')}" data-k="card-${esc(p.id)}" data-abrir="${esc(p.id)}" ${S.puedeEscribir ? 'draggable="true"' : ''} tabindex="0" aria-label="${esc(p.nombre)}">
-    <div class="card-top"><h4 class="card-t">${esc(p.nombre || 'Sin nombre')}</h4>${p.version ? `<span class="ver">v${Number(p.version.n) || 1}</span>` : ''}</div>
+    <div class="card-top"><h4 class="card-t">${esc(p.nombre || 'Sin nombre')}</h4>${p.version ? `<span class="ver">v${Number(p.version.n) || 1}</span>` : ''}${puedeBorrarProyecto() ? botonBorrarProy(p) : ''}</div>
     ${p.descripcion ? `<p class="card-d">${esc(p.descripcion)}</p>` : ''}
     ${p.clienteId && C.clientes.has(p.clienteId) ? `<span class="card-cli">${ic('maletin')}<span>${esc(C.clientes.get(p.clienteId).nombre)}</span></span>` : ''}
     <div class="meta"><span>${av(p.encargado, 'av-sm')}${esc(p.encargado ? nombre(p.encargado) : 'Sin encargado')}</span>${ent ? `<span class="tag ${ent.cls}">${esc(ent.txt)}</span>` : ''}${prio}</div>
@@ -4841,8 +4878,8 @@ function htmlTablero(lista, ag) {
   }).join('')}</div></div>`;
 }
 function htmlLista(lista, ag) {
-  const filas = lista.filter(p => !S.filtro.estado || (p.estado || 'pendiente') === S.filtro.estado);
-  return `<div class="table-wrap"><table><thead><tr><th>Proyecto</th><th>Estado</th><th>Encargado</th><th>Entrega</th><th>Horas</th><th>Tareas</th><th>Notas</th><th>Versión</th><th>Actualizado</th></tr></thead><tbody>${filas.map(p => {
+  const filas = lista.filter(p => !S.filtro.estado || (p.estado || 'pendiente') === S.filtro.estado), bp = puedeBorrarProyecto();
+  return `<div class="table-wrap"><table><thead><tr><th>Proyecto</th><th>Estado</th><th>Encargado</th><th>Entrega</th><th>Horas</th><th>Tareas</th><th>Notas</th><th>Versión</th><th>Actualizado</th>${bp ? '<th class="th-del" aria-label="Eliminar"></th>' : ''}</tr></thead><tbody>${filas.map(p => {
     const ent = infoEntrega(p), min = ag.minutos.get(p.id) || 0, est = Number(p.horasEstimadas) || 0, pend = ag.pend.get(p.id) || 0;
     return `<tr data-k="row-${esc(p.id)}" data-abrir="${esc(p.id)}"><td><span class="t">${esc(p.nombre)}</span>${p.clienteId && C.clientes.has(p.clienteId) ? `<span class="sub">${esc(C.clientes.get(p.clienteId).nombre)}</span>` : ''}</td>
       <td>${S.puedeEscribir ? `<select class="select select-sm" data-estado-de="${esc(p.id)}" aria-label="Estado de ${esc(p.nombre)}">${ESTADOS.map(e => `<option value="${e.id}"${(p.estado || 'pendiente') === e.id ? ' selected' : ''}>${esc(e.nombre)}</option>`).join('')}</select>` : `<span class="pill st-${esc(p.estado || 'pendiente')}"><span class="dot"></span>${esc((ES[p.estado] || ES.pendiente).nombre)}</span>`}</td>
@@ -4852,8 +4889,8 @@ function htmlLista(lista, ag) {
       <td class="num ta-celda">${tareasCelda(p)}</td>
       <td class="num">${pend || '—'}</td>
       <td class="num">${p.version ? 'v' + (Number(p.version.n) || 1) : '—'}</td>
-      <td class="muted">${esc(fmtRel(p.actualizado))}</td></tr>`;
-  }).join('') || '<tr data-k="row-vacio"><td colspan="9" class="muted">Ningún proyecto coincide con el filtro.</td></tr>'}</tbody></table></div>`;
+      <td class="muted">${esc(fmtRel(p.actualizado))}</td>${bp ? `<td class="td-del">${botonBorrarProy(p)}</td>` : ''}</tr>`;
+  }).join('') || '<tr data-k="row-vacio"><td colspan="${bp ? 10 : 9}" class="muted">Ningún proyecto coincide con el filtro.</td></tr>'}</tbody></table></div>`;
 }
 function pintarProyectos() {
   if (ARR.estado && ARR.estado.op.global) return;
@@ -5043,6 +5080,7 @@ function pintarDetalle(inicial) {
   pintarTareasProyecto(); pintarTableroProyecto(); pintarNotas(); pintarTiempo(); pintarDetalles(); pintarHistorial(); pintarVersionesSelect(); pintarDetalleContexto();
   $('#hSubir').hidden = !(S.puedeSubir && S.puedeEscribir);
   $('#dNuevaVersion').hidden = !(S.puedeSubir && S.puedeEscribir);
+  $('#dBorrar').hidden = !puedeBorrarProyecto() || S.detalle === '__ejemplo';
 }
 function pintarDetalleContexto() {
   const ver = S.detVersiones.find(v => v.id === V.verId);
@@ -5139,8 +5177,9 @@ function pintarDetalles() {
   ini.disabled = !S.puedeEscribir || !pags.length;
   $('#fInfo').innerHTML = `<dt>Creado</dt><dd>${esc(nombre(p.creadoPor))} · ${esc(fmtFecha(p.creado))}</dd><dt>Actualizado</dt><dd>${esc(fmtRel(p.actualizado))}</dd>${p.estadoDesde ? `<dt>En este estado</dt><dd>${esc(fmtRel(p.estadoDesde).replace('hace ', 'desde hace '))}</dd>` : ''}${p.version ? `<dt>Versión actual</dt><dd>v${Number(p.version.n)} · ${esc(p.version.nombreZip || '')} · ${Number(p.version.archivos) || 0} archivos · ${esc(fmtBytes(p.version.bytes))}</dd>` : ''}`;
   const bz = $('#fBorrar');
-  bz.hidden = !(S.puedeBorrar && S.puedeEscribir);
-  if (!bz.hidden && !bz.dataset.confirmando) bz.innerHTML = `<p>Eliminar el proyecto borra sus versiones, archivos, notas y horas.</p><div class="row"><button type="button" class="btn btn-danger btn-sm" data-accion="borrar-pedir">${ic('trash')}Eliminar proyecto</button></div>`;
+  bz.hidden = !puedeBorrarProyecto() || S.detalle === '__ejemplo';
+  const bzh = `<p>Eliminar el proyecto borra su vista previa, sus versiones, tareas, documentos, notas y horas.</p><div class="row"><button type="button" class="btn btn-danger btn-sm" data-accion="proy-borrar">${ic('trash')}Eliminar proyecto</button></div>`;
+  if (!bz.hidden && bz._h !== bzh) { bz._h = bzh; bz.innerHTML = bzh; }
 }
 function pintarHistorial() {
   const p = S.proyectos.get(S.detalle); if (!p) return;
@@ -9663,9 +9702,65 @@ function pintarProd() {
   morph(box, html, { animar: false });
 }
 
+/* ---------------------------------------------------------------- eliminar proyectos (como crearlos: solo los administradores) */
+const BP = { pid: null, ocupado: false };
+function puedeBorrarProyecto() { return !S.sinDb && !!S.yo && !!S.puedeBorrar && !!S.puedeEscribir && esAdmin(); }
+function botonBorrarProy(p) {
+  return `<button type="button" class="proy-del" data-borrar-proy="${esc(p.id)}" title="Eliminar proyecto" aria-label="Eliminar el proyecto ${esc(p.nombre || 'sin nombre')}">${ic('trash')}</button>`;
+}
+/* Lo que se va a borrar, con números: así nadie elimina a ciegas. */
+function resumenBorrarProy(pid) {
+  const p = S.proyectos.get(pid); if (!p) return [];
+  const tareas = tareasDe(pid), ids = new Set(tareas.map(t => t.id));
+  const docs = (EQ.archivos || []).filter(a => ids.has(a.tareaId)).length;
+  const minutos = S.tiempos.filter(t => t.proyectoId === pid).reduce((a, t) => a + (Number(t.minutos) || 0), 0);
+  const notas = S.notas.filter(n => n.proyectoId === pid).length;
+  const nV = S.detalle === pid && S.detVersiones && S.detVersiones.length ? S.detVersiones.length : p.version ? Number(p.version.n) || 1 : 0;
+  const filas = [];
+  if (nV) filas.push(['upload', `La vista previa y ${nV === 1 ? 'su versión' : `sus ${nV} versiones`}, con todos sus archivos`]);
+  if (tareas.length) filas.push(['tareas', `${tareas.length} ${tareas.length === 1 ? 'tarea' : 'tareas'}${docs ? ` y ${docs} ${docs === 1 ? 'documento' : 'documentos'}` : ''}`]);
+  if (minutos) filas.push(['clock', `${fmtHoras(minutos)} registradas: dejan de contar en Productividad`]);
+  if (notas) filas.push(['note', `${notas} ${notas === 1 ? 'nota' : 'notas'} y el historial`]);
+  if (!filas.length) filas.push(['file', 'Su ficha y su historial']);
+  return filas;
+}
+function pintarCerrarBp(bloquear) { $$('#mBorrarProy [data-cerrar]').forEach(x => { x.disabled = !!bloquear; }); }
+function abrirBorrarProy(pid) {
+  if (!puedeBorrarProyecto()) { toast('Solo un administrador puede eliminar proyectos.'); return; }
+  const p = S.proyectos.get(pid); if (!p || BP.ocupado) return;
+  BP.pid = pid;
+  $('#bpNombre').textContent = '«' + (p.nombre || 'Sin nombre') + '»';
+  $('#bpLista').innerHTML = resumenBorrarProy(pid).map(([i, t]) => `<li><span class="bp-li-ic">${ic(i)}</span><span>${esc(t)}</span></li>`).join('');
+  const cli = p.clienteId && C.clientes.has(p.clienteId) ? C.clientes.get(p.clienteId) : null, nc = $('#bpCliente');
+  nc.hidden = !cli; nc.textContent = cli ? `La ficha de ${cli.nombre} en Clientes se conserva.` : '';
+  $('#bpError').textContent = '';
+  const b = $('#bpOk'); b.disabled = false; b.textContent = 'Eliminar proyecto';
+  pintarCerrarBp(false);
+  abrirModal('#mBorrarProy');
+  setTimeout(() => $('#bpCancelar').focus({ preventScroll: true }), 40);
+}
+async function confirmarBorrarProy(e) {
+  if (e) e.preventDefault();
+  const pid = BP.pid;
+  if (BP.ocupado || !pid) return;
+  if (!S.proyectos.has(pid)) { BP.pid = null; cerrarModal('#mBorrarProy'); return; }
+  BP.ocupado = true;
+  const b = $('#bpOk'); b.disabled = true; b.textContent = 'Eliminando…';
+  $('#bpError').textContent = '';
+  pintarCerrarBp(true);
+  const ok = await borrarProyecto(pid);
+  BP.ocupado = false;
+  pintarCerrarBp(false);
+  if (ok) { BP.pid = null; cerrarModal('#mBorrarProy'); return; }
+  b.disabled = false; b.textContent = 'Intentar de nuevo';
+  $('#bpError').textContent = 'No se pudo eliminar el proyecto. Inténtalo de nuevo.';
+}
+
 /* ---------------------------------------------------------------- todo lo de equipo que se repinta con el panel */
 function pintarEquipoTodo() {
   diariasNav();
+  const bpm = $('#mBorrarProy');
+  if (bpm && !bpm.hidden && !bpm._cerrando && !BP.ocupado && BP.pid && !S.proyectos.has(BP.pid)) { BP.pid = null; cerrarModal('#mBorrarProy'); }
   const mt = $('#mTarea');
   if (mt && !mt.hidden && !mt._cerrando) {
     const t = T.editando && S.tareas.find(x => x.id === T.editando);
@@ -9700,6 +9795,7 @@ const ACCIONES_EQ = {
   'pe-activo': (b) => alternarActivo(EQ.persona, b),
   'mi-perfil': () => { cerrarMenu(); if (MI[S.yo]) abrirPersona(S.yo); },
   'ar-agregar': () => agregarArea(),
+  'proy-borrar': (b) => { const pid = b.dataset.pid || S.detalle; if (pid && pid !== '__ejemplo') abrirBorrarProy(pid); },
 };
 function equipoClick(e, t) {
   if (CBX.el && !t.closest('#cbPop') && !(t.closest('.cb') === CBX.el && t.closest('[data-cb-abrir]'))) cbCerrar();
@@ -9709,6 +9805,9 @@ function equipoClick(e, t) {
   const ab = t.closest('[data-cb-abrir]');
   if (ab) { const el = ab.closest('.cb'); if (el) cbAbrir(el); return true; }
   if (t.closest('#mTiempoTarea [data-cerrar]')) { cancelarTiempoTarea(); return true; }
+  /* La papelera de una tarjeta o de una fila: abre la confirmación, no el proyecto. */
+  const bpr = t.closest('[data-borrar-proy]');
+  if (bpr) { e.preventDefault(); abrirBorrarProy(bpr.dataset.borrarProy); return true; }
   const ac = t.closest('[data-accion]');
   if (ac && ACCIONES_EQ[ac.dataset.accion]) { e.preventDefault(); if (!ac.disabled) ACCIONES_EQ[ac.dataset.accion](ac, e); return true; }
   const bj = t.closest('[data-doc-bajar]');
@@ -9761,6 +9860,7 @@ function equipoEscape() {
   if (CBX.el && pop && !pop.hidden) { cbCerrar(true); return true; }
   const m = modalArriba(); if (!m) return false;
   if (m.id === 'mTiempoTarea') { cancelarTiempoTarea(); return true; }
+  if (m.id === 'mBorrarProy') { if (!BP.ocupado) cerrarModal('#mBorrarProy'); return true; }
   if (['mPersonaEd', 'mAreas', 'mPersona', 'mProd'].includes(m.id)) { cerrarModal('#' + m.id); return true; }
   if (m.id === 'mTarea') { cerrarModal('#mTarea'); return true; }
   return false;
@@ -9772,6 +9872,8 @@ function eqEnlazar() {
   $('#diForm').addEventListener('submit', agregarDiaria);
   for (const id of ['mPersona', 'mProd', 'mAreas', 'mPersonaEd']) { const m = $('#' + id); m.addEventListener('click', (e) => { if (e.target === m) cerrarModal('#' + id); }); }
   const tt = $('#mTiempoTarea'); tt.addEventListener('click', (e) => { if (e.target === tt) cancelarTiempoTarea(); });
+  $('#fBorrarProy').addEventListener('submit', confirmarBorrarProy);
+  const bpm = $('#mBorrarProy'); bpm.addEventListener('click', (e) => { if (e.target === bpm && !BP.ocupado) cerrarModal('#mBorrarProy'); });
   document.addEventListener('input', (e) => {
     const t = e.target;
     if (t.id === 'cbQ') { CBX.q = t.value; CBX.i = 0; cbLista(); cbUbicar(); return; }
